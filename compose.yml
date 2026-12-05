@@ -1,6 +1,6 @@
 services:
     keygen:
-        image: alpine/openssl:3.5.8@sha256:3f25da71f70eba788067daac3f3df03bd1de7a7c52ed89fa93b94ad2c92d986b
+        image: alpine/openssl:3.5.9@sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
         entrypoint: ["/bin/sh", "-c"]
         command:
             - |
