@@ -20,7 +20,7 @@ require (
 	github.com/pj-hoakari/tolo-graph-authoring v0.6.3
 	github.com/pj-hoakari/tolo-guest v0.2.4
 	github.com/pj-hoakari/tolo-kernel-proto v0.4.0
-	github.com/pj-hoakari/tolo-observation v0.11.1
+	github.com/pj-hoakari/tolo-observation v0.11.2-0.20261207031312-bf6cef9a829a
 	github.com/pj-hoakari/tolo-operation v0.4.3
 	github.com/pj-hoakari/tolo-realtime v0.2.3
 	github.com/pj-hoakari/tolo-tenant-management v0.9.1

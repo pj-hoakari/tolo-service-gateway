@@ -143,8 +143,8 @@ func (s upstreamEdgeDeviceService) RegisterEdgeDevice(
 			Name:         req.GetName(),
 			Kind:         req.GetKind(),
 			CameraLinks: []*observationv1.CameraLink{{
-				CameraEdgeDeviceId: "camera-1",
-				ObservationPointId: req.GetLinkedObservationPointId(),
+				CameraEdgeDeviceId:          "camera-1",
+				ObservationPageEdgeDeviceId: req.GetLinkedObservationPageEdgeDeviceId(),
 			}},
 		},
 	}, nil
@@ -1120,7 +1120,7 @@ func TestPublicListenerKeepsObservationCameraFields(t *testing.T) {
 
 	const (
 		cameraID = "camera-1"
-		pointID  = "point-1"
+		pageID   = "page-1"
 	)
 
 	f := newServiceGateway(t, config.InboundPublic)
@@ -1129,10 +1129,10 @@ func TestPublicListenerKeepsObservationCameraFields(t *testing.T) {
 	info.RequestHeader().Set("Authorization", "Bearer "+eventManageToken)
 
 	res, err := f.edgeDevices.RegisterEdgeDevice(ctx, &observationv1.RegisterEdgeDeviceRequest{
-		EventId:                  contextEventID,
-		Name:                     "camera-e2e",
-		Kind:                     observationv1.EdgeDeviceKind_EDGE_DEVICE_KIND_CAMERA,
-		LinkedObservationPointId: pointID,
+		EventId:                           contextEventID,
+		Name:                              "camera-e2e",
+		Kind:                              observationv1.EdgeDeviceKind_EDGE_DEVICE_KIND_CAMERA,
+		LinkedObservationPageEdgeDeviceId: pageID,
 	})
 	if err != nil {
 		t.Fatalf("RegisterEdgeDevice() error = %v, want nil", err)
@@ -1150,8 +1150,8 @@ func TestPublicListenerKeepsObservationCameraFields(t *testing.T) {
 		t.Errorf("forwarded kind = %v, want %v", got, observationv1.EdgeDeviceKind_EDGE_DEVICE_KIND_CAMERA)
 	}
 
-	if got := forwarded.GetLinkedObservationPointId(); got != pointID {
-		t.Errorf("forwarded linked_observation_point_id = %q, want %q", got, pointID)
+	if got := forwarded.GetLinkedObservationPageEdgeDeviceId(); got != pageID {
+		t.Errorf("forwarded linked_observation_page_edge_device_id = %q, want %q", got, pageID)
 	}
 
 	device := res.GetDevice()
@@ -1169,8 +1169,8 @@ func TestPublicListenerKeepsObservationCameraFields(t *testing.T) {
 		t.Errorf("response camera_edge_device_id = %q, want %q", got, cameraID)
 	}
 
-	if got := links[0].GetObservationPointId(); got != pointID {
-		t.Errorf("response observation_point_id = %q, want %q", got, pointID)
+	if got := links[0].GetObservationPageEdgeDeviceId(); got != pageID {
+		t.Errorf("response observation_page_edge_device_id = %q, want %q", got, pageID)
 	}
 
 	assertAudit(t, singleAuditRecord(t, f.audit), map[string]any{
