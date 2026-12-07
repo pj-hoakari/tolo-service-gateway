@@ -23,7 +23,7 @@ require (
 	github.com/pj-hoakari/tolo-observation v0.10.0
 	github.com/pj-hoakari/tolo-operation v0.4.2
 	github.com/pj-hoakari/tolo-realtime v0.2.2
-	github.com/pj-hoakari/tolo-tenant-management v0.8.2
+	github.com/pj-hoakari/tolo-tenant-management v0.9.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
