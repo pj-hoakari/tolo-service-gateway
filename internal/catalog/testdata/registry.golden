@@ -2,6 +2,7 @@
 /greet.v1.GreetService/Ping	destination=tolo-testbackend	anonymous=true	external=-	service=false	scopes=-	introspection=false
 /tolo.graph.v1.GraphAuthoringService/AddQrLocation	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/GetGraph	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
+/tolo.graph.v1.GraphAuthoringService/GetPublishedGraph	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.graph.v1.GraphAuthoringService/MapObservationPoint	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/PublishRevision	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/RemoveQrLocation	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
@@ -38,12 +39,14 @@
 /tolo.operation.v1.DeliveryCoordinationService/RequestProposalDelivery	destination=tolo-operation	anonymous=false	external=-	service=true	scopes=-	introspection=false
 /tolo.operation.v1.DeliveryCoordinationService/UpdateConnectionState	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.operation.v1.DigestService/GetHistoryDigest	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
-/tolo.operation.v1.OperationControlService/ApplyReassignment	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.operation.v1.OperationControlService/AcknowledgeReassignment	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.operation.v1.OperationControlService/ArriveReassignment	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.operation.v1.OperationControlService/DirectReassignment	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.operation.v1.OperationControlService/ListReassignments	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.operation.v1.StaffCommunicationService/ListStaffMessages	destination=tolo-operation	anonymous=false	external=event_access	service=true	scopes=events.read	introspection=false
 /tolo.operation.v1.StaffCommunicationService/RevokeStaffMessage	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.operation.v1.StaffCommunicationService/SendStaffMessage	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.operation.v1.StaffCommunicationService/SendStaffReport	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.operation.v1.StaffCommunicationService/ShareGuidanceInfo	destination=tolo-operation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.realtime.v1.RealtimeFetchService/FetchDeliveries	destination=tolo-realtime	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.realtime.v1.RealtimeFetchService/IssueFirestoreToken	destination=tolo-realtime	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
@@ -65,3 +68,4 @@
 /tolo.tenant.v1.TenantService/ResolveTenantSubdomain	destination=tolo-tenant-management	anonymous=true	external=-	service=false	scopes=-	introspection=false
 /tolo.tenant.v1.TenantService/StartTenantRegistration	destination=tolo-tenant-management	anonymous=true	external=-	service=false	scopes=-	introspection=false
 /tolo.tenant.v1.TenantService/TransitionEventStatus	destination=tolo-tenant-management	anonymous=false	external=tenant_access	service=false	scopes=events.manage	introspection=false
+/tolo.tenant.v1.TenantService/UpdateEvent	destination=tolo-tenant-management	anonymous=false	external=tenant_access	service=false	scopes=events.manage	introspection=false
