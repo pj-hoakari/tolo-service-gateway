@@ -17,13 +17,13 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/pj-hoakari/internal-jwt-handling v0.5.1
 	github.com/pj-hoakari/protoc-gen-authz-go v0.4.2
-	github.com/pj-hoakari/tolo-graph-authoring v0.6.3
-	github.com/pj-hoakari/tolo-guest v0.2.4
+	github.com/pj-hoakari/tolo-graph-authoring v0.6.4
+	github.com/pj-hoakari/tolo-guest v0.2.5
 	github.com/pj-hoakari/tolo-kernel-proto v0.4.0
-	github.com/pj-hoakari/tolo-observation v0.12.0
-	github.com/pj-hoakari/tolo-operation v0.4.3
-	github.com/pj-hoakari/tolo-realtime v0.2.3
-	github.com/pj-hoakari/tolo-tenant-management v0.9.1
+	github.com/pj-hoakari/tolo-observation v0.15.1
+	github.com/pj-hoakari/tolo-operation v0.4.4
+	github.com/pj-hoakari/tolo-realtime v0.2.4
+	github.com/pj-hoakari/tolo-tenant-management v0.10.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
