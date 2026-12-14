@@ -41,6 +41,10 @@ func (f *toloTenantV1TenantServiceForwarder) TransitionEventStatus(ctx context.C
 	return forward.Unary(ctx, req, f.client.TransitionEventStatus)
 }
 
+func (f *toloTenantV1TenantServiceForwarder) UpdateEvent(ctx context.Context, req *v1.UpdateEventRequest) (*v1.UpdateEventResponse, error) {
+	return forward.Unary(ctx, req, f.client.UpdateEvent)
+}
+
 func (f *toloTenantV1TenantServiceForwarder) GetEvent(ctx context.Context, req *v1.GetEventRequest) (*v1.GetEventResponse, error) {
 	return forward.Unary(ctx, req, f.client.GetEvent)
 }

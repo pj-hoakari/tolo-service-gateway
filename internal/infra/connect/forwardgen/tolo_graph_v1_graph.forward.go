@@ -46,6 +46,10 @@ func (f *toloGraphV1GraphAuthoringServiceForwarder) PublishRevision(ctx context.
 	return forward.Unary(ctx, req, f.client.PublishRevision)
 }
 
+func (f *toloGraphV1GraphAuthoringServiceForwarder) GetPublishedGraph(ctx context.Context, req *v1.GetPublishedGraphRequest) (*v1.GetPublishedGraphResponse, error) {
+	return forward.Unary(ctx, req, f.client.GetPublishedGraph)
+}
+
 type toloGraphV1GraphSupplyServiceForwarder struct {
 	client graphv1connect.GraphSupplyServiceClient
 }

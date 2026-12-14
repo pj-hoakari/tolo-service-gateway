@@ -25,6 +25,10 @@ func (f *toloOperationV1StaffCommunicationServiceForwarder) ShareGuidanceInfo(ct
 	return forward.Unary(ctx, req, f.client.ShareGuidanceInfo)
 }
 
+func (f *toloOperationV1StaffCommunicationServiceForwarder) SendStaffReport(ctx context.Context, req *v1.SendStaffReportRequest) (*v1.StaffMessage, error) {
+	return forward.Unary(ctx, req, f.client.SendStaffReport)
+}
+
 func (f *toloOperationV1StaffCommunicationServiceForwarder) ListStaffMessages(ctx context.Context, req *v1.ListStaffMessagesRequest) (*v1.ListStaffMessagesResponse, error) {
 	return forward.Unary(ctx, req, f.client.ListStaffMessages)
 }
@@ -37,8 +41,12 @@ func (f *toloOperationV1OperationControlServiceForwarder) DirectReassignment(ctx
 	return forward.Unary(ctx, req, f.client.DirectReassignment)
 }
 
-func (f *toloOperationV1OperationControlServiceForwarder) ApplyReassignment(ctx context.Context, req *v1.ApplyReassignmentRequest) (*v1.Reassignment, error) {
-	return forward.Unary(ctx, req, f.client.ApplyReassignment)
+func (f *toloOperationV1OperationControlServiceForwarder) AcknowledgeReassignment(ctx context.Context, req *v1.AcknowledgeReassignmentRequest) (*v1.Reassignment, error) {
+	return forward.Unary(ctx, req, f.client.AcknowledgeReassignment)
+}
+
+func (f *toloOperationV1OperationControlServiceForwarder) ArriveReassignment(ctx context.Context, req *v1.ArriveReassignmentRequest) (*v1.Reassignment, error) {
+	return forward.Unary(ctx, req, f.client.ArriveReassignment)
 }
 
 func (f *toloOperationV1OperationControlServiceForwarder) ListReassignments(ctx context.Context, req *v1.ListReassignmentsRequest) (*v1.ListReassignmentsResponse, error) {
