@@ -592,3 +592,29 @@ func connectError(t *testing.T, err error) *connectrpc.Error {
 
 	return got
 }
+
+func TestUnaryAnswersAStatusOnlyResponseWithUnavailable(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusNotFound, http.StatusForbidden} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(server.Close)
+
+		client := greetv1connect.NewGreetServiceClient(connectrpc.NewClient(connecthttp.NewTransport(forward.NewHTTPClient(http.DefaultTransport), server.URL)))
+
+		record := &audit.Record{}
+		_, err := callPing(audit.NewContext(t.Context(), record), client, &greetv1.PingRequest{})
+
+		got := connectError(t, err)
+		if got.Code() != connectrpc.CodeUnavailable || got.Message() != "upstream unavailable" {
+			t.Errorf("status %d: error = %v %q, want unavailable %q", status, got.Code(), got.Message(), "upstream unavailable")
+		}
+
+		if record.FailureReason != "upstream_unreachable" {
+			t.Errorf("status %d: failure reason = %q, want %q", status, record.FailureReason, "upstream_unreachable")
+		}
+	}
+}

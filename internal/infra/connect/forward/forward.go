@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"mime"
 	"net/http"
 	"slices"
 	"time"
@@ -76,9 +77,11 @@ func Unary[Req, Res any](
 	ctx, cancel := withUpstreamDeadline(ctx)
 	defer cancel()
 
+	ctx, info := connectrpc.NewClientContext(ctx)
+
 	res, err := call(ctx, req)
 	if err != nil {
-		return nil, translateError(ctx, err)
+		return nil, translateError(ctx, err, info)
 	}
 
 	return res, nil
@@ -92,7 +95,7 @@ func withUpstreamDeadline(ctx context.Context) (context.Context, context.CancelF
 	return context.WithTimeout(ctx, defaultUpstreamTimeout)
 }
 
-func translateError(ctx context.Context, err error) error {
+func translateError(ctx context.Context, err error, info *connectrpc.CallInfo) error {
 	if errors.Is(err, context.Canceled) {
 		return failed(ctx, reasonCanceled, connecterr.Canceled())
 	}
@@ -116,7 +119,7 @@ func translateError(ctx context.Context, err error) error {
 		return failed(ctx, reasonDeadlineExceeded, connecterr.DeadlineExceeded())
 	}
 
-	if !upstream.IsRemote() || errors.Unwrap(upstream) != nil {
+	if !upstream.IsRemote() || errors.Unwrap(upstream) != nil || !isConnectErrorResponse(info) {
 		slog.ErrorContext(ctx, "upstream is unreachable", "error", err)
 
 		return failed(ctx, reasonUpstreamUnreachable, connecterr.Unavailable())
@@ -176,4 +179,10 @@ func relayedError(upstream *connectrpc.Error) *connectrpc.Error {
 	}
 
 	return relayed
+}
+
+func isConnectErrorResponse(info *connectrpc.CallInfo) bool {
+	mediaType, _, err := mime.ParseMediaType(info.ResponseHeader().Get("Content-Type"))
+
+	return err == nil && mediaType == "application/json"
 }
