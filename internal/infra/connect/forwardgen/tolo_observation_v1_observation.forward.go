@@ -73,6 +73,10 @@ func (f *toloObservationV1ManualInterventionServiceForwarder) CorrectQueue(ctx c
 	return forward.Unary(ctx, req, f.client.CorrectQueue)
 }
 
+func (f *toloObservationV1ManualInterventionServiceForwarder) SetRouteDirection(ctx context.Context, req *v1.SetRouteDirectionRequest) (*v1.SetRouteDirectionResponse, error) {
+	return forward.Unary(ctx, req, f.client.SetRouteDirection)
+}
+
 type toloObservationV1StatusQueryServiceForwarder struct {
 	client observationv1connect.StatusQueryServiceClient
 }
