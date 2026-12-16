@@ -2,9 +2,16 @@ package authn_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +20,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/pj-hoakari/tolo-service-gateway/internal/catalog"
+	"github.com/pj-hoakari/tolo-service-gateway/internal/dpop"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/infra/connect/authn"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/registry"
 )
@@ -42,6 +50,100 @@ var (
 	errUnknownToken        = errors.New("unknown token")
 	errIntrospectionFailed = errors.New("the IdP cannot be reached")
 )
+
+const (
+	dpopMethod = "POST"
+	dpopURL    = "https://gateway.example.test/greet.v1.GreetService/Greet"
+)
+
+var (
+	dpopTestKey = sync.OnceValue(func() *ecdsa.PrivateKey {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+
+		return key
+	})
+	dpopOtherKey = sync.OnceValue(func() *ecdsa.PrivateKey {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+
+		return key
+	})
+)
+
+func dpopBase64(data []byte) string {
+	return base64.RawURLEncoding.EncodeToString(data)
+}
+
+func dpopJWK(key *ecdsa.PublicKey) map[string]any {
+	return map[string]any{
+		"kty": "EC",
+		"crv": "P-256",
+		"x":   dpopBase64(key.X.FillBytes(make([]byte, 32))),
+		"y":   dpopBase64(key.Y.FillBytes(make([]byte, 32))),
+	}
+}
+
+func dpopThumbprint(key *ecdsa.PublicKey) string {
+	canonical := fmt.Sprintf(
+		`{"crv":"P-256","kty":"EC","x":"%s","y":"%s"}`,
+		dpopBase64(key.X.FillBytes(make([]byte, 32))),
+		dpopBase64(key.Y.FillBytes(make([]byte, 32))),
+	)
+	digest := sha256.Sum256([]byte(canonical))
+
+	return dpopBase64(digest[:])
+}
+
+func dpopATH(token string) string {
+	digest := sha256.Sum256([]byte(token))
+
+	return dpopBase64(digest[:])
+}
+
+func dpopClaims(token string) map[string]any {
+	return map[string]any{
+		"jti": "proof-jti-1",
+		"htm": dpopMethod,
+		"htu": dpopURL,
+		"iat": time.Now().Unix(),
+		"ath": dpopATH(token),
+	}
+}
+
+func signDPoPProof(t *testing.T, key *ecdsa.PrivateKey, claims map[string]any) string {
+	t.Helper()
+
+	header, err := json.Marshal(map[string]any{
+		"typ": "dpop+jwt",
+		"alg": "ES256",
+		"jwk": dpopJWK(&key.PublicKey),
+	})
+	if err != nil {
+		t.Fatalf("Marshal(header) error = %v, want nil", err)
+	}
+
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatalf("Marshal(claims) error = %v, want nil", err)
+	}
+
+	signingInput := dpopBase64(header) + "." + dpopBase64(payload)
+	digest := sha256.Sum256([]byte(signingInput))
+
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	if err != nil {
+		t.Fatalf("ecdsa.Sign() error = %v, want nil", err)
+	}
+
+	signature := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
+
+	return signingInput + "." + dpopBase64(signature)
+}
 
 type fakeVerifier struct {
 	tokens map[string]authn.ExternalToken
@@ -78,18 +180,27 @@ func externalToken(tokenUse, scope string) authn.ExternalToken {
 }
 
 func newAuthenticator() *authn.Authenticator {
-	constrained := externalToken("tenant_access", "greeting.read")
-	constrained.SenderConstrained = true
-
-	return authn.NewAuthenticator(fakeVerifier{
+	return newAuthenticatorWithVerifier(fakeVerifier{
 		tokens: map[string]authn.ExternalToken{
 			acceptedToken:    externalToken("tenant_access", "greeting.read"),
-			constrainedToken: constrained,
+			constrainedToken: constrainedExternalToken(),
 			otherUseToken:    externalToken("registration", "greeting.read"),
 			scopelessToken:   externalToken("tenant_access", ""),
 		},
 		err: nil,
-	}, nil)
+	})
+}
+
+func constrainedExternalToken() authn.ExternalToken {
+	constrained := externalToken("tenant_access", "greeting.read")
+	constrained.SenderConstrained = true
+	constrained.Confirmation = dpopThumbprint(&dpopTestKey().PublicKey)
+
+	return constrained
+}
+
+func newAuthenticatorWithVerifier(verifier authn.ExternalVerifier) *authn.Authenticator {
+	return authn.NewAuthenticator(verifier, nil, dpop.NewVerifier(dpop.Config{}))
 }
 
 func lookup(t *testing.T, procedure string) registry.Entry {
@@ -219,21 +330,6 @@ func TestAuthenticateNamesTheReason(t *testing.T) {
 			wantCode:   connectrpc.CodeUnauthenticated,
 			wantReason: authn.ReasonCallerServiceOnPublic,
 		},
-		"a DPoP proof on its own": {
-			procedure:  anonymousProcedure,
-			header:     map[string][]string{"DPoP": {"proof"}},
-			wantCode:   connectrpc.CodeUnauthenticated,
-			wantReason: authn.ReasonDPoPUnsupported,
-		},
-		"a DPoP proof beside a usable token": {
-			procedure: authenticatedProcedure,
-			header: map[string][]string{
-				"DPoP":          {"proof"},
-				"Authorization": {"Bearer " + acceptedToken},
-			},
-			wantCode:   connectrpc.CodeUnauthenticated,
-			wantReason: authn.ReasonDPoPUnsupported,
-		},
 		"two authorization values": {
 			procedure: authenticatedProcedure,
 			header: map[string][]string{
@@ -272,11 +368,38 @@ func TestAuthenticateNamesTheReason(t *testing.T) {
 			wantCode:   connectrpc.CodeUnauthenticated,
 			wantReason: authn.ReasonInvalidToken,
 		},
-		"a sender-constrained token": {
+		"a sender-constrained token without a proof": {
 			procedure:  authenticatedProcedure,
 			header:     bearer(constrainedToken),
 			wantCode:   connectrpc.CodeUnauthenticated,
-			wantReason: authn.ReasonSenderConstrainedUnsupported,
+			wantReason: authn.ReasonDPoPProofMissing,
+		},
+		"a sender-constrained token with an empty proof": {
+			procedure: authenticatedProcedure,
+			header: map[string][]string{
+				"Authorization": {"Bearer " + constrainedToken},
+				"DPoP":          {""},
+			},
+			wantCode:   connectrpc.CodeUnauthenticated,
+			wantReason: authn.ReasonDPoPProofMissing,
+		},
+		"a sender-constrained token with two proofs": {
+			procedure: authenticatedProcedure,
+			header: map[string][]string{
+				"Authorization": {"Bearer " + constrainedToken},
+				"DPoP":          {"one", "two"},
+			},
+			wantCode:   connectrpc.CodeUnauthenticated,
+			wantReason: authn.ReasonDPoPProofInvalid,
+		},
+		"a malformed proof": {
+			procedure: authenticatedProcedure,
+			header: map[string][]string{
+				"Authorization": {"Bearer " + constrainedToken},
+				"DPoP":          {"not-a-proof"},
+			},
+			wantCode:   connectrpc.CodeUnauthenticated,
+			wantReason: authn.ReasonDPoPProofInvalid,
 		},
 		"an external token on a service-only procedure": {
 			procedure:  serviceOnlyProcedure,
@@ -415,7 +538,7 @@ func TestAuthenticateAsksTheIDPWhetherTheTokenIsActive(t *testing.T) {
 					acceptedToken: externalToken("tenant_access", "tenant.manage"),
 				},
 				err: nil,
-			}, introspector)
+			}, introspector, nil)
 
 			_, rejection := authenticator.Authenticate(
 				t.Context(),
@@ -457,7 +580,7 @@ func TestAuthenticateRejectsProceduresThatNeedIntrospectionWithoutAnIntrospector
 			acceptedToken: externalToken("tenant_access", "tenant.manage"),
 		},
 		err: nil,
-	}, nil)
+	}, nil, nil)
 
 	_, rejection := authenticator.Authenticate(
 		t.Context(),
@@ -506,7 +629,7 @@ func TestAuthenticateLeavesTheIDPAloneWhenItCannotChangeTheOutcome(t *testing.T)
 					acceptedToken: externalToken("tenant_access", "greeting.read"),
 				},
 				err: nil,
-			}, introspector)
+			}, introspector, nil)
 
 			_, rejection := authenticator.Authenticate(t.Context(), headerWith(bearer(acceptedToken)), test.entry)
 
@@ -588,7 +711,7 @@ func TestAuthenticateRejectsExternalTokensWithoutAVerifier(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, rejection := authn.NewAuthenticator(nil, nil).Authenticate(
+			_, rejection := authn.NewAuthenticator(nil, nil, nil).Authenticate(
 				t.Context(),
 				headerWith(bearer(acceptedToken)),
 				lookup(t, procedure),
@@ -633,7 +756,7 @@ func TestAuthenticateReportsAnUnavailableVerifier(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			authenticator := authn.NewAuthenticator(fakeVerifier{tokens: nil, err: test.err}, nil)
+			authenticator := authn.NewAuthenticator(fakeVerifier{tokens: nil, err: test.err}, nil, nil)
 
 			_, rejection := authenticator.Authenticate(
 				t.Context(),
@@ -705,7 +828,7 @@ func TestAuthenticateMatchesScopesWhole(t *testing.T) {
 					acceptedToken: externalToken("tenant_access", test.scope),
 				},
 				err: nil,
-			}, nil)
+			}, nil, nil)
 
 			_, rejection := authenticator.Authenticate(t.Context(), headerWith(bearer(acceptedToken)), entry)
 
@@ -729,5 +852,192 @@ func TestAuthenticateMatchesScopesWhole(t *testing.T) {
 				t.Errorf("reason = %q, want %q", rejection.Reason, authn.ReasonMissingScope)
 			}
 		})
+	}
+}
+
+func constrainedHeader(proof string) http.Header {
+	return headerWith(map[string][]string{
+		"Authorization": {"Bearer " + constrainedToken},
+		"DPoP":          {proof},
+	})
+}
+
+func TestAuthenticateAcceptsAConstrainedTokenWithAValidProof(t *testing.T) {
+	t.Parallel()
+
+	proof := signDPoPProof(t, dpopTestKey(), dpopClaims(constrainedToken))
+
+	result, rejection := newAuthenticator().Authenticate(
+		authn.ContextWithRequest(t.Context(), dpopMethod, dpopURL),
+		constrainedHeader(proof),
+		lookup(t, authenticatedProcedure),
+	)
+
+	if rejection != nil {
+		t.Fatalf("Authenticate() rejected the request with %q, want it accepted", rejection.Reason)
+	}
+
+	if result.External == nil {
+		t.Fatal("result.External = nil, want the verified token")
+	}
+
+	if got, want := result.External.Confirmation, dpopThumbprint(&dpopTestKey().PublicKey); got != want {
+		t.Errorf("confirmation = %q, want %q", got, want)
+	}
+}
+
+func TestAuthenticateRejectsAConstrainedTokenWithAnInvalidProof(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		proof      func() string
+		wantReason string
+	}{
+		"another key": {
+			proof: func() string {
+				return signDPoPProof(t, dpopOtherKey(), dpopClaims(constrainedToken))
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"another access token hash": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				claims["ath"] = dpopATH("another-token")
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"another method": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				claims["htm"] = "GET"
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"another URL": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				claims["htu"] = "https://gateway.example.test/other"
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"an expired proof": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				claims["iat"] = time.Now().Add(-2 * time.Minute).Unix()
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofInvalid,
+		},
+		"a proof from the future": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				claims["iat"] = time.Now().Add(2 * time.Minute).Unix()
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofInvalid,
+		},
+		"a proof without jti": {
+			proof: func() string {
+				claims := dpopClaims(constrainedToken)
+				delete(claims, "jti")
+
+				return signDPoPProof(t, dpopTestKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofInvalid,
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, rejection := newAuthenticator().Authenticate(
+				authn.ContextWithRequest(t.Context(), dpopMethod, dpopURL),
+				constrainedHeader(test.proof()),
+				lookup(t, authenticatedProcedure),
+			)
+
+			if rejection == nil {
+				t.Fatal("Authenticate() accepted the request, want it rejected")
+			}
+
+			if rejection.Code != connectrpc.CodeUnauthenticated {
+				t.Errorf("code = %v, want %v", rejection.Code, connectrpc.CodeUnauthenticated)
+			}
+
+			if rejection.Reason != test.wantReason {
+				t.Errorf("reason = %q, want %q", rejection.Reason, test.wantReason)
+			}
+		})
+	}
+}
+
+func TestAuthenticateRejectsAReplayedProof(t *testing.T) {
+	t.Parallel()
+
+	authenticator := newAuthenticator()
+	header := constrainedHeader(signDPoPProof(t, dpopTestKey(), dpopClaims(constrainedToken)))
+	ctx := authn.ContextWithRequest(t.Context(), dpopMethod, dpopURL)
+	entry := lookup(t, authenticatedProcedure)
+
+	if _, rejection := authenticator.Authenticate(ctx, header, entry); rejection != nil {
+		t.Fatalf("the first Authenticate() was rejected with %q, want it accepted", rejection.Reason)
+	}
+
+	_, rejection := authenticator.Authenticate(ctx, header, entry)
+	if rejection == nil {
+		t.Fatal("the second Authenticate() accepted the replay, want it rejected")
+	}
+
+	if rejection.Reason != authn.ReasonDPoPProofReplay {
+		t.Errorf("reason = %q, want %q", rejection.Reason, authn.ReasonDPoPProofReplay)
+	}
+}
+
+func TestAuthenticateAcceptsAnUnboundTokenWithADPoPHeader(t *testing.T) {
+	t.Parallel()
+
+	result, rejection := newAuthenticator().Authenticate(
+		t.Context(),
+		headerWith(map[string][]string{
+			"Authorization": {"Bearer " + acceptedToken},
+			"DPoP":          {"not-verified-for-an-unbound-token"},
+		}),
+		lookup(t, authenticatedProcedure),
+	)
+
+	if rejection != nil {
+		t.Fatalf("Authenticate() rejected the request with %q, want it accepted", rejection.Reason)
+	}
+
+	if result.External == nil {
+		t.Fatal("result.External = nil, want the verified token")
+	}
+}
+
+func TestAuthenticateTreatsADPoPProofWithoutATokenAsNoCredentials(t *testing.T) {
+	t.Parallel()
+
+	header := headerWith(map[string][]string{"DPoP": {"proof"}})
+
+	if _, rejection := newAuthenticator().Authenticate(t.Context(), header, lookup(t, anonymousProcedure)); rejection != nil {
+		t.Errorf("an anonymous procedure was rejected with %q, want it accepted", rejection.Reason)
+	}
+
+	_, rejection := newAuthenticator().Authenticate(t.Context(), header, lookup(t, authenticatedProcedure))
+	if rejection == nil {
+		t.Fatal("an authenticated procedure accepted the request, want it rejected")
+	}
+
+	if rejection.Reason != authn.ReasonAnonymousRejected {
+		t.Errorf("reason = %q, want %q", rejection.Reason, authn.ReasonAnonymousRejected)
 	}
 }

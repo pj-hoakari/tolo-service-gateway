@@ -48,8 +48,11 @@ task up
 
 `server` は起動時に RPC 登録表（公開 proto の認可ポリシーと宛先の束縛）を導出し、宛先設定と突き合わせ、登録済み service ごとに型付き委譲のハンドラーを立てる  
 転送するのは、資格情報を伴わない匿名 RPC と、外部トークンの検証を通った RPC になる  
-公開用 listener では、`DPoP`・`workload-authorization`・`X-Serverless-Authorization`・`tolo-caller-service` のいずれかが付いた要求は、匿名で呼べる RPC であっても `unauthenticated` を返す（送信者拘束は未実装で、サービス間の呼び出しは内部用 listener だけで受けるため、匿名へフォールバックしない）  
+公開用 listener では、`workload-authorization`・`X-Serverless-Authorization`・`tolo-caller-service` のいずれかが付いた要求は、匿名で呼べる RPC であっても `unauthenticated` を返す（サービス間の呼び出しは内部用 listener だけで受けるため、匿名へフォールバックしない）  
 `Authorization` が付いた要求は外部トークンとして検証し、検証できない場合と `IDP_ISSUER` が未設定の場合は `unauthenticated` を返す（匿名で呼べる RPC でも同じ）  
+外部トークンが `cnf`（`jkt`）を持つ場合は `DPoP` ヘッダの proof を検証し、欠落・不正・不一致・再生は `unauthenticated` を返す  
+`cnf` を持たないトークンは `DPoP` ヘッダが付いていても受理する  
+`Authorization` が無く `DPoP` ヘッダだけがある要求は資格情報なしとして扱う  
 認証必須の RPC とサービス専用の RPC も、資格情報なしでは `unauthenticated` を返す  
 登録表に無い RPC は `unimplemented` を返す  
 
@@ -77,7 +80,10 @@ RPC 1 件につき監査ログを 1 行出力する（メッセージは `audit`
 | --- | --- | --- |
 | Gateway の認証 | `workload_authorization` | 公開用 listener の要求に `workload-authorization` または `X-Serverless-Authorization` が付いていた |
 | 〃 | `caller_service_on_public` | 公開用 listener の要求に `tolo-caller-service` が付いていた |
-| 〃 | `dpop_unsupported`／`sender_constrained_unsupported` | `DPoP` ヘッダ、または `cnf` を持つトークン（未実装のため拒否する） |
+| 〃 | `dpop_proof_missing` | `cnf` を持つトークンに `DPoP` ヘッダが無い、または値が空 |
+| 〃 | `dpop_proof_invalid` | `DPoP` proof の形式・`typ`・`alg`・JWK・署名・`jti`・`iat` が不正、または `DPoP` ヘッダが複数ある |
+| 〃 | `dpop_proof_mismatch` | `DPoP` proof の鍵（`jkt`）・`htm`・`htu`・`ath` がトークンまたはリクエストと一致しない |
+| 〃 | `dpop_proof_replay` | 同じ `jti` の `DPoP` proof が再生された |
 | 〃 | `malformed_authorization` | `Authorization` が `Bearer <token>` の形でない、または複数ある |
 | 〃 | `external_authorization` | 外部トークン検証が無効（`IDP_ISSUER` が未設定） |
 | 〃 | `verifier_unavailable` | IdP の Discovery が未解決、または検証鍵を取得できない |
@@ -87,7 +93,8 @@ RPC 1 件につき監査ログを 1 行出力する（メッセージは `audit`
 | 〃 | `internal_only` | サービス間専用の RPC に外部トークンで来た |
 | 〃 | `missing_scope` | RPC が要求する scope が足りない |
 | 〃 | `introspection_unavailable`／`token_revoked` | 失効照会ができない、または失効済み（対象の 6 RPC のみ） |
-| 内部用 listener の識別 | `ambiguous_service_credential` | `Authorization` と `tolo-caller-service` の両方が付いていた |
+| 内部用 listener の識別 | `dpop_unsupported` | 内部用 listener の要求に `DPoP` ヘッダが付いていた |
+| 〃 | `ambiguous_service_credential` | `Authorization` と `tolo-caller-service` の両方が付いていた |
 | 〃 | `missing_service_credential` | `Authorization` も `tolo-caller-service` も無かった |
 | 〃 | `malformed_caller_service` | `tolo-caller-service` が空、または複数ある |
 | 〃 | `invalid_context` | 文脈内部JWTの形式・署名・期限・`aud` が検証を通らない |
@@ -143,6 +150,14 @@ curl -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:8080/t
 IdP へ届かない・5xx が返るといった一時的な失敗は 5 秒ごとに再試行し続けるが、metadata が設定と食い違う場合や issuer が URL として使えない場合は設定の誤りとしてプロセスが終了する  
 受理する claim は Gateway の仕様（`docs/service_gateway_spec.md`）どおりで、IdP の現状に合わせた読み替えはしない  
 現時点の tolo-idp が発行するトークンは `tenant_id` の形式などが仕様に追随していないため拒否される  
+`cnf.jkt` を持つ外部トークンには `Authorization: Bearer <token>` に加えて `DPoP` ヘッダの proof を要求する  
+proof は JWS で、ヘッダの `typ` が `dpop+jwt`、`alg` が `ES256` または `RS256`、`jwk` が秘密鍵成分を持たない EC P-256 または RSA の公開鍵 JWK でなければならない  
+proof の JWK から RFC 7638 の SHA-256 thumbprint を計算して `cnf.jkt` と照合し、`jti`・`htm`（リクエストの HTTP メソッド）・`htu`（後述の公開 URL、クエリ・フラグメントなし）・`ath`（アクセストークンの SHA-256 の base64url）・`iat`（既定 ±30 秒）を検証する  
+proof の `jti` は 5 分間インメモリで保持して再生を拒否する（保持件数に上限があり、期限切れは掃除する）  
+proof の検証は外部トークンの署名・claim の検証を通った後、認可と失効照会の前に追加の IdP 呼び出しなしで行い、失敗時は詳細を応答へ出さず `unauthenticated` を返す  
+`htu` に使う公開 URL は `TOLO_GATEWAY_PUBLIC_URL` を設定した場合はその値にリクエストの escaped path を足したものになる（クエリは含めない）  
+`TOLO_GATEWAY_PUBLIC_URL` は絶対 http(s) URL で、userinfo・パス・クエリ・フラグメントを持てない（末尾の `/` は除く）  
+未設定時は `scheme (TLS なら https、なければ http)://<r.Host><escaped path>` にフォールバックするが、これはローカル・テスト用であり任意の Host を信頼しないため、本番と Compose では必ず `TOLO_GATEWAY_PUBLIC_URL` を設定する  
 管理系書き込み 6 RPC（ArchiveTenant、ChangeTenantContract、CreateTenantInvitation、ChangeTenantRole、GrantEventRole、RevokeRole）は、検証と認可を通ったあとに IdP へ失効照会（introspection）を行い、`active` なトークンだけを受理する  
 照会の結果は jti 単位で 60 秒キャッシュするため、失効はその範囲で遅れて反映される  
 IdP へ照会できないときは当該 6 RPC だけを `unauthenticated`（理由 `introspection_unavailable`）で拒否し、他の RPC は通す  
@@ -204,6 +219,7 @@ curl -X POST -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\"}" htt
 | `IDP_INTROSPECTION_CLIENT_SECRET_FILE` | `IDP_INTROSPECTION_CLIENT_ID` と同じ | なし | client secret を 1 行で収めたファイルのパス（末尾の改行は除く）。起動時に 1 回読み込み、読めない・空の場合は起動に失敗する。片方だけの指定と、`IDP_ISSUER` 無しの指定は設定エラーになる |
 | `TOLO_GATEWAY_DESTINATIONS_FILE` | 必須 | なし | 宛先設定ファイル（JSON）のパス。起動時に読み込み、読めない・形式が不正・RPC 登録表と噛み合わない場合は起動に失敗する |
 | `TOLO_GATEWAY_TRUSTED_PROXY_HOPS` | 任意 | `0` | 信頼する前段プロキシの段数（0〜16 の整数）。監査ログの `source_ip` を `X-Forwarded-For` の右から何番目で採るかを決める。範囲外の値と整数でない値は設定エラーになる |
+| `TOLO_GATEWAY_PUBLIC_URL` | 任意 | なし | DPoP proof の `htu` を確定する実際の公開 URL（絶対 HTTP URL。userinfo・パス・クエリ・フラグメントは持てない。末尾の `/` は除く）。未設定時はリクエストの Host から組み立てるローカル・テスト用フォールバックになるため、本番と Compose では設定する |
 
 必須の変数が欠けている場合は設定エラーとして起動に失敗する  
 廃止した `SERVER_ADDR`・`TOLO_WORKLOAD_AUTH_MODE`・`TOLO_GATEWAY_ROLE`・`TOLO_GATEWAY_WORKLOAD_PORT`・`IDP_LEGACY_EVENTS_WRITE_SCOPE` のどれかが設定されていても、設定エラーとして起動に失敗する  

@@ -32,6 +32,7 @@ services:
             INTERNAL_JWT_SIGNING_KEY_FILE: /etc/tolo/keys/signing-key.pem
             INTERNAL_JWT_SIGNING_KEY_ID: dev-key-1
             TOLO_GATEWAY_DESTINATIONS_FILE: /etc/tolo/gateway/destinations.json
+            TOLO_GATEWAY_PUBLIC_URL: http://localhost:8080
             IDP_ISSUER: http://fakeidp:8080
             IDP_AUDIENCE: backend-api
             IDP_INTROSPECTION_CLIENT_ID: gateway-introspection

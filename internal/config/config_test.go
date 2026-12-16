@@ -634,6 +634,65 @@ func TestLoadIDP(t *testing.T) {
 	}
 }
 
+func TestLoadPublicURL(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		raw     string
+		want    string
+		wantErr bool
+	}{
+		"unset":                       {raw: "", want: "", wantErr: false},
+		"an HTTPS URL":                {raw: "https://gateway.example.test", want: "https://gateway.example.test", wantErr: false},
+		"an HTTP URL with a port":     {raw: "http://localhost:8080", want: "http://localhost:8080", wantErr: false},
+		"a trailing slash is removed": {raw: "https://gateway.example.test/", want: "https://gateway.example.test", wantErr: false},
+		"a relative URL":              {raw: "gateway.example.test", want: "", wantErr: true},
+		"another scheme":              {raw: "ftp://gateway.example.test", want: "", wantErr: true},
+		"a path":                      {raw: "https://gateway.example.test/api", want: "", wantErr: true},
+		"a double slash":              {raw: "https://gateway.example.test//", want: "", wantErr: true},
+		"a query":                     {raw: "https://gateway.example.test?tenant=tolo", want: "", wantErr: true},
+		"an empty query":              {raw: "https://gateway.example.test?", want: "", wantErr: true},
+		"a fragment":                  {raw: "https://gateway.example.test#section", want: "", wantErr: true},
+		"an empty fragment":           {raw: "https://gateway.example.test#", want: "", wantErr: true},
+		"userinfo":                    {raw: "https://user@gateway.example.test", want: "", wantErr: true},
+		"surrounding spaces":          {raw: " https://gateway.example.test ", want: "", wantErr: true},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := config.Load(withPublicListener(map[string]string{
+				"INTERNAL_JWT_ISSUER":            "service-gateway",
+				"INTERNAL_JWT_SIGNING_KEY_FILE":  "/etc/tolo/signing-key.pem",
+				"INTERNAL_JWT_SIGNING_KEY_ID":    "dev-key-1",
+				"TOLO_GATEWAY_DESTINATIONS_FILE": "/etc/tolo/gateway/destinations.json",
+				"TOLO_GATEWAY_PUBLIC_URL":        tt.raw,
+			}))
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("Load() error = nil, want error")
+				}
+
+				if !strings.Contains(err.Error(), "TOLO_GATEWAY_PUBLIC_URL") {
+					t.Errorf("Load() error = %q, want it to mention TOLO_GATEWAY_PUBLIC_URL", err.Error())
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("Load() error = %v, want nil", err)
+			}
+
+			if got := cfg.PublicURL; got != tt.want {
+				t.Errorf("PublicURL = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadTrustedProxyHops(t *testing.T) {
 	t.Parallel()
 

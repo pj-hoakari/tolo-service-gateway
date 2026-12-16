@@ -153,7 +153,7 @@ func newAuthenticator() *authn.Authenticator {
 			ExpiresAt:         time.Now().Add(15 * time.Minute),
 			SenderConstrained: false,
 		},
-	}}, nil)
+	}}, nil, nil)
 }
 
 type unavailableVerifier struct{}
@@ -992,7 +992,7 @@ func TestPipelineAnswersAnUnavailableVerifierWithoutBlamingTheUpstream(t *testin
 		t,
 		map[string]http.Handler{greetMountPath: mounted},
 		0,
-		authn.NewAuthenticator(unavailableVerifier{}, nil),
+		authn.NewAuthenticator(unavailableVerifier{}, nil, nil),
 		stubIssuer{issued: issuer.Issued{}, err: nil},
 	)
 

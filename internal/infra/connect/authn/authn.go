@@ -11,6 +11,7 @@ import (
 
 	connectrpc "connectrpc.com/connect/v2"
 
+	"github.com/pj-hoakari/tolo-service-gateway/internal/dpop"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/registry"
 )
 
@@ -25,20 +26,23 @@ const (
 const bearerScheme = "bearer"
 
 const (
-	ReasonWorkloadAuthorization        = "workload_authorization"
-	ReasonCallerServiceOnPublic        = "caller_service_on_public"
-	ReasonExternalAuthorization        = "external_authorization"
-	ReasonAnonymousRejected            = "anonymous_rejected"
-	ReasonDPoPUnsupported              = "dpop_unsupported"
-	ReasonMalformedAuthorization       = "malformed_authorization"
-	ReasonVerifierUnavailable          = "verifier_unavailable"
-	ReasonInvalidToken                 = "invalid_token"
-	ReasonSenderConstrainedUnsupported = "sender_constrained_unsupported"
-	ReasonInternalOnly                 = "internal_only"
-	ReasonTokenUseMismatch             = "token_use_mismatch" //nolint:gosec // an audit vocabulary word, not a credential
-	ReasonMissingScope                 = "missing_scope"
-	ReasonIntrospectionUnavailable     = "introspection_unavailable"
-	ReasonTokenRevoked                 = "token_revoked"
+	ReasonWorkloadAuthorization    = "workload_authorization"
+	ReasonCallerServiceOnPublic    = "caller_service_on_public"
+	ReasonExternalAuthorization    = "external_authorization"
+	ReasonAnonymousRejected        = "anonymous_rejected"
+	ReasonDPoPUnsupported          = "dpop_unsupported"
+	ReasonDPoPProofMissing         = "dpop_proof_missing"
+	ReasonDPoPProofInvalid         = "dpop_proof_invalid"
+	ReasonDPoPProofMismatch        = "dpop_proof_mismatch"
+	ReasonDPoPProofReplay          = "dpop_proof_replay"
+	ReasonMalformedAuthorization   = "malformed_authorization"
+	ReasonVerifierUnavailable      = "verifier_unavailable"
+	ReasonInvalidToken             = "invalid_token"
+	ReasonInternalOnly             = "internal_only"
+	ReasonTokenUseMismatch         = "token_use_mismatch" //nolint:gosec // an audit vocabulary word, not a credential
+	ReasonMissingScope             = "missing_scope"
+	ReasonIntrospectionUnavailable = "introspection_unavailable"
+	ReasonTokenRevoked             = "token_revoked"
 )
 
 var ErrVerifierUnavailable = errors.New("authn: the external token verifier is unavailable")
@@ -53,6 +57,24 @@ type ExternalToken struct {
 	EventID           string
 	ExpiresAt         time.Time
 	SenderConstrained bool
+	Confirmation      string
+}
+
+type HTTPRequest struct {
+	Method string
+	URL    string
+}
+
+type requestContextKey struct{}
+
+func ContextWithRequest(ctx context.Context, method, publicURL string) context.Context {
+	return context.WithValue(ctx, requestContextKey{}, HTTPRequest{Method: method, URL: publicURL})
+}
+
+func requestFromContext(ctx context.Context) (HTTPRequest, bool) {
+	request, ok := ctx.Value(requestContextKey{}).(HTTPRequest)
+
+	return request, ok
 }
 
 type ExternalVerifier interface {
@@ -72,13 +94,18 @@ type Result struct {
 	External *ExternalToken
 }
 
+type DPoPProofVerifier interface {
+	Verify(ctx context.Context, proof string, request dpop.Request) error
+}
+
 type Authenticator struct {
 	verifier     ExternalVerifier
 	introspector Introspector
+	dpop         DPoPProofVerifier
 }
 
-func NewAuthenticator(verifier ExternalVerifier, introspector Introspector) *Authenticator {
-	return &Authenticator{verifier: verifier, introspector: introspector}
+func NewAuthenticator(verifier ExternalVerifier, introspector Introspector, dpopVerifier DPoPProofVerifier) *Authenticator {
+	return &Authenticator{verifier: verifier, introspector: introspector, dpop: dpopVerifier}
 }
 
 func (a *Authenticator) Authenticate(ctx context.Context, header http.Header, entry registry.Entry) (Result, *Rejection) {
@@ -90,19 +117,15 @@ func (a *Authenticator) Authenticate(ctx context.Context, header http.Header, en
 		return anonymousResult(), unauthenticated(ReasonWorkloadAuthorization)
 	}
 
-	if present(header, dpopHeader) {
-		return anonymousResult(), unauthenticated(ReasonDPoPUnsupported)
-	}
-
 	values, carried := header[http.CanonicalHeaderKey(authorizationHeader)]
 	if !carried {
 		return withoutCredentials(entry)
 	}
 
-	return a.external(ctx, values, entry)
+	return a.external(ctx, header, values, entry)
 }
 
-func (a *Authenticator) external(ctx context.Context, values []string, entry registry.Entry) (Result, *Rejection) {
+func (a *Authenticator) external(ctx context.Context, header http.Header, values []string, entry registry.Entry) (Result, *Rejection) {
 	token, wellFormed := bearerToken(values)
 	if !wellFormed {
 		return anonymousResult(), unauthenticated(ReasonMalformedAuthorization)
@@ -117,11 +140,58 @@ func (a *Authenticator) external(ctx context.Context, values []string, entry reg
 		return anonymousResult(), verificationRejection(ctx, err)
 	}
 
-	if verified.SenderConstrained {
-		return anonymousResult(), unauthenticated(ReasonSenderConstrainedUnsupported)
+	if verified.Confirmation != "" {
+		if rejection := a.verifyDPoP(ctx, header, token, verified.Confirmation); rejection != nil {
+			return anonymousResult(), rejection
+		}
 	}
 
 	return Result{External: &verified}, a.authorize(ctx, token, verified, entry)
+}
+
+func (a *Authenticator) verifyDPoP(ctx context.Context, header http.Header, token, thumbprint string) *Rejection {
+	values := header[http.CanonicalHeaderKey(dpopHeader)]
+
+	switch {
+	case len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == ""):
+		return unauthenticated(ReasonDPoPProofMissing)
+	case len(values) != 1:
+		return unauthenticated(ReasonDPoPProofInvalid)
+	}
+
+	request, ok := requestFromContext(ctx)
+	if !ok || request.Method == "" || request.URL == "" {
+		return unauthenticated(ReasonDPoPProofInvalid)
+	}
+
+	if a.dpop == nil {
+		slog.WarnContext(ctx, "the dpop proof verifier is not configured")
+
+		return unauthenticated(ReasonDPoPProofInvalid)
+	}
+
+	err := a.dpop.Verify(ctx, values[0], dpop.Request{
+		Method:      request.Method,
+		URL:         request.URL,
+		AccessToken: token,
+		Thumbprint:  thumbprint,
+	})
+	if err == nil {
+		return nil
+	}
+
+	reason := ReasonDPoPProofInvalid
+
+	switch {
+	case errors.Is(err, dpop.ErrReplay):
+		reason = ReasonDPoPProofReplay
+	case errors.Is(err, dpop.ErrMismatch):
+		reason = ReasonDPoPProofMismatch
+	}
+
+	slog.WarnContext(ctx, "dpop proof verification failed", "reason", reason, "error", err)
+
+	return unauthenticated(reason)
 }
 
 func verificationRejection(ctx context.Context, err error) *Rejection {

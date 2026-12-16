@@ -53,6 +53,7 @@ type Config struct {
 	Reissuer         *reissue.Reissuer
 	TracerProvider   trace.TracerProvider
 	TrustedProxyHops int
+	PublicURL        string
 }
 
 func Routes(cfg Config) func(mux *http.ServeMux) {
@@ -93,7 +94,7 @@ func (cfg Config) admission() admission {
 	case config.InboundPublic:
 		authenticator := cfg.Authenticator
 		if authenticator == nil {
-			authenticator = authn.NewAuthenticator(nil, nil)
+			authenticator = authn.NewAuthenticator(nil, nil, nil)
 		}
 
 		return publicAdmission{authenticator: authenticator, issuer: cfg.Issuer}.admit
@@ -132,6 +133,7 @@ func (p *pipeline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	record := newRecord(entry, sourceIP(r, p.config.TrustedProxyHops), span.SpanContext())
 
 	ctx = audit.NewContext(ctx, record)
+	ctx = authn.ContextWithRequest(ctx, r.Method, publicRequestURL(r, p.config.PublicURL))
 	r = r.WithContext(ctx)
 
 	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK, written: false}
@@ -139,6 +141,19 @@ func (p *pipeline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer p.finish(ctx, span, recorder, record)
 
 	p.serve(recorder, r, entry, record)
+}
+
+func publicRequestURL(r *http.Request, configured string) string {
+	if configured != "" {
+		return configured + r.URL.EscapedPath()
+	}
+
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+
+	return scheme + "://" + r.Host + r.URL.EscapedPath()
 }
 
 func (p *pipeline) finish(ctx context.Context, span trace.Span, recorder *statusRecorder, record *audit.Record) {
