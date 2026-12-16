@@ -72,6 +72,15 @@ func Mounts() []forward.Mount {
 			},
 		},
 		{
+			Service: observationv1connect.ManualInterventionServiceName,
+			Register: func(server *connect.Server, client *connect.Client) {
+				observationv1connect.RegisterManualInterventionServiceHandler(
+					server,
+					&toloObservationV1ManualInterventionServiceForwarder{client: observationv1connect.NewManualInterventionServiceClient(client)},
+				)
+			},
+		},
+		{
 			Service: observationv1connect.MeasurementIngestServiceName,
 			Register: func(server *connect.Server, client *connect.Client) {
 				observationv1connect.RegisterMeasurementIngestServiceHandler(

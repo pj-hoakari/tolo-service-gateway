@@ -30,6 +30,11 @@
 /tolo.observation.v1.EdgeDeviceService/RegisterEdgeDevice	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.observation.v1.EdgeDeviceService/UnregisterEdgeDevice	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.observation.v1.EdgeDeviceService/UpdateObservationPointConfig	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/CorrectQueue	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/OperateGate	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/RegisterScheduleEvent	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/ReportCongestion	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/ToggleDangerFlag	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.observation.v1.MeasurementIngestService/ReportMeasurements	destination=tolo-observation	anonymous=false	external=event_access	service=true	scopes=events.report	introspection=false
 /tolo.observation.v1.ObservationSettingsService/GetObservationSettings	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.observation.v1.ObservationSettingsService/UpdateObservationSettings	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false

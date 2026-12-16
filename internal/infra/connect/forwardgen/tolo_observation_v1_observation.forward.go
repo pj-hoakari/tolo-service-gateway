@@ -49,6 +49,30 @@ func (f *toloObservationV1EdgeDeviceServiceForwarder) AddObservationPoint(ctx co
 	return forward.Unary(ctx, req, f.client.AddObservationPoint)
 }
 
+type toloObservationV1ManualInterventionServiceForwarder struct {
+	client observationv1connect.ManualInterventionServiceClient
+}
+
+func (f *toloObservationV1ManualInterventionServiceForwarder) OperateGate(ctx context.Context, req *v1.OperateGateRequest) (*v1.OperateGateResponse, error) {
+	return forward.Unary(ctx, req, f.client.OperateGate)
+}
+
+func (f *toloObservationV1ManualInterventionServiceForwarder) ToggleDangerFlag(ctx context.Context, req *v1.ToggleDangerFlagRequest) (*v1.ToggleDangerFlagResponse, error) {
+	return forward.Unary(ctx, req, f.client.ToggleDangerFlag)
+}
+
+func (f *toloObservationV1ManualInterventionServiceForwarder) RegisterScheduleEvent(ctx context.Context, req *v1.RegisterScheduleEventRequest) (*v1.RegisterScheduleEventResponse, error) {
+	return forward.Unary(ctx, req, f.client.RegisterScheduleEvent)
+}
+
+func (f *toloObservationV1ManualInterventionServiceForwarder) ReportCongestion(ctx context.Context, req *v1.ReportCongestionRequest) (*v1.ReportCongestionResponse, error) {
+	return forward.Unary(ctx, req, f.client.ReportCongestion)
+}
+
+func (f *toloObservationV1ManualInterventionServiceForwarder) CorrectQueue(ctx context.Context, req *v1.CorrectQueueRequest) (*v1.CorrectQueueResponse, error) {
+	return forward.Unary(ctx, req, f.client.CorrectQueue)
+}
+
 type toloObservationV1StatusQueryServiceForwarder struct {
 	client observationv1connect.StatusQueryServiceClient
 }
