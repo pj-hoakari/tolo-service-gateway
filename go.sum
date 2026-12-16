@@ -33,8 +33,8 @@ github.com/pj-hoakari/tolo-guest v0.2.5 h1:0zLnpQz2yV1srAevdc+G5hwlCych2QAJDTbwu
 github.com/pj-hoakari/tolo-guest v0.2.5/go.mod h1:zbCSbEetGtCO4mPJM3IBDJ8Y6qHvtCfuk8rz+O8AN5M=
 github.com/pj-hoakari/tolo-kernel-proto v0.5.0 h1:v362TYMmZgx1tx7iqxUhLsFs5GZn+/doNSEchJ7DAYY=
 github.com/pj-hoakari/tolo-kernel-proto v0.5.0/go.mod h1:orhKmfWDTTUNenQLeo5npzQilE7y3cwpP939rXrNFZA=
-github.com/pj-hoakari/tolo-observation v0.17.0 h1:s90tHP37eNzRy6/ATmVmw4FtZq4RW19Sy6O8yT3OoHA=
-github.com/pj-hoakari/tolo-observation v0.17.0/go.mod h1:HMKW5Xt8o7HQDuPBCl8tKwZICm7+2kzUr9N0OshyrtM=
+github.com/pj-hoakari/tolo-observation v0.18.0 h1:f1K5yUn9Lm57AXt1kKs51fxB9mmOSERm43C5krMqIIc=
+github.com/pj-hoakari/tolo-observation v0.18.0/go.mod h1:HMKW5Xt8o7HQDuPBCl8tKwZICm7+2kzUr9N0OshyrtM=
 github.com/pj-hoakari/tolo-operation v0.5.0 h1:raODyR++DsN7NBcWJi8xkZySv7B6pWUBCmbTrinOGJE=
 github.com/pj-hoakari/tolo-operation v0.5.0/go.mod h1:WzCxhbvV1Li8fC3r8bTT1rZfEE4Yqc8/fAAiQTQQ8bg=
 github.com/pj-hoakari/tolo-realtime v0.2.4 h1:27nNE7mTKu3LkzBEwtamijh26HuekBlNMtLwQz/Zg9Q=

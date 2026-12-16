@@ -35,6 +35,7 @@
 /tolo.observation.v1.ManualInterventionService/RegisterScheduleEvent	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.observation.v1.ManualInterventionService/ReportCongestion	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.observation.v1.ManualInterventionService/SetRouteDirection	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
+/tolo.observation.v1.ManualInterventionService/SetRouteRestriction	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.observation.v1.ManualInterventionService/ToggleDangerFlag	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.operate	introspection=false
 /tolo.observation.v1.MeasurementIngestService/ReportMeasurements	destination=tolo-observation	anonymous=false	external=event_access	service=true	scopes=events.report	introspection=false
 /tolo.observation.v1.ObservationSettingsService/GetObservationSettings	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false

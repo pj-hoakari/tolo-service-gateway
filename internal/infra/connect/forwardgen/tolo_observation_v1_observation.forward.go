@@ -77,6 +77,10 @@ func (f *toloObservationV1ManualInterventionServiceForwarder) SetRouteDirection(
 	return forward.Unary(ctx, req, f.client.SetRouteDirection)
 }
 
+func (f *toloObservationV1ManualInterventionServiceForwarder) SetRouteRestriction(ctx context.Context, req *v1.SetRouteRestrictionRequest) (*v1.SetRouteRestrictionResponse, error) {
+	return forward.Unary(ctx, req, f.client.SetRouteRestriction)
+}
+
 type toloObservationV1StatusQueryServiceForwarder struct {
 	client observationv1connect.StatusQueryServiceClient
 }
