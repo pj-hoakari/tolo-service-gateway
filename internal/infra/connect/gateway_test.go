@@ -6,14 +6,18 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,6 +37,7 @@ import (
 	"github.com/pj-hoakari/tolo-service-gateway/internal/audit"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/catalog"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/config"
+	"github.com/pj-hoakari/tolo-service-gateway/internal/dpop"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/fakeidp"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/idp"
 	infraconnect "github.com/pj-hoakari/tolo-service-gateway/internal/infra/connect"
@@ -519,6 +524,17 @@ func newVerifyingGateway(t *testing.T) verifyingFixture {
 func newVerifyingGatewayWith(t *testing.T, authenticator *authn.Authenticator, built *registry.Registry) verifyingFixture {
 	t.Helper()
 
+	return newVerifyingGatewayWithPublicURL(t, authenticator, built, "")
+}
+
+func newVerifyingGatewayWithPublicURL(
+	t *testing.T,
+	authenticator *authn.Authenticator,
+	built *registry.Registry,
+	publicURL string,
+) verifyingFixture {
+	t.Helper()
+
 	gatewayIssuer := newGatewayIssuer(t)
 	backendURL, headers := newVerifyingBackend(t, gatewayIssuer)
 
@@ -549,6 +565,7 @@ func newVerifyingGatewayWith(t *testing.T, authenticator *authn.Authenticator, b
 		Issuer:           gatewayIssuer,
 		TracerProvider:   sdktrace.NewTracerProvider(),
 		TrustedProxyHops: 0,
+		PublicURL:        publicURL,
 	})))
 	t.Cleanup(gateway.Close)
 
@@ -563,8 +580,18 @@ func newVerifyingGatewayWith(t *testing.T, authenticator *authn.Authenticator, b
 func greetWith(t *testing.T, fixture verifyingFixture, token string) (*greetv1.GreetResponse, error) {
 	t.Helper()
 
+	return greetWithProof(t, fixture, token, "")
+}
+
+func greetWithProof(t *testing.T, fixture verifyingFixture, token, proof string) (*greetv1.GreetResponse, error) {
+	t.Helper()
+
 	ctx, info := connectrpc.NewClientContext(t.Context())
 	info.RequestHeader().Set("Authorization", "Bearer "+token)
+
+	if proof != "" {
+		info.RequestHeader().Set("DPoP", proof)
+	}
 
 	return fixture.client.Greet(ctx, &greetv1.GreetRequest{Name: "tolo"}) //nolint:wrapcheck // the test asserts on the error the gateway returns
 }
@@ -661,6 +688,12 @@ func startFakeIDP(t *testing.T) string {
 func newIDPGateway(t *testing.T) (verifyingFixture, string) {
 	t.Helper()
 
+	return newIDPGatewayWithPublicURL(t, "")
+}
+
+func newIDPGatewayWithPublicURL(t *testing.T, publicURL string) (verifyingFixture, string) {
+	t.Helper()
+
 	issuer := startFakeIDP(t)
 
 	provider, err := idp.New(idp.Config{
@@ -676,7 +709,10 @@ func newIDPGateway(t *testing.T) (verifyingFixture, string) {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 
-	return newVerifyingGatewayWith(t, authn.NewAuthenticator(provider, nil), newRegistry(t)), issuer
+	authenticator := authn.NewAuthenticator(provider, nil, dpop.NewVerifier(dpop.Config{}))
+	fixture := newVerifyingGatewayWithPublicURL(t, authenticator, newRegistry(t), publicURL)
+
+	return fixture, issuer
 }
 
 func introspectingRegistry(t *testing.T) *registry.Registry {
@@ -714,7 +750,8 @@ func newIntrospectingGateway(t *testing.T) (verifyingFixture, *httptest.Server) 
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 
-	fixture := newVerifyingGatewayWith(t, authn.NewAuthenticator(provider, provider), introspectingRegistry(t))
+	authenticator := authn.NewAuthenticator(provider, provider, dpop.NewVerifier(dpop.Config{}))
+	fixture := newVerifyingGatewayWith(t, authenticator, introspectingRegistry(t))
 
 	return fixture, idpServer
 }
@@ -946,4 +983,306 @@ func traceIDOf(t *testing.T, traceparent string) string {
 	}
 
 	return fields[1]
+}
+
+var gatewayDPoPKey = sync.OnceValue(func() *ecdsa.PrivateKey {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+
+	return key
+})
+
+func gatewayDPoPBase64(data []byte) string {
+	return base64.RawURLEncoding.EncodeToString(data)
+}
+
+func gatewayDPoPJWK(key *ecdsa.PublicKey) map[string]any {
+	return map[string]any{
+		"kty": "EC",
+		"crv": "P-256",
+		"x":   gatewayDPoPBase64(key.X.FillBytes(make([]byte, 32))),
+		"y":   gatewayDPoPBase64(key.Y.FillBytes(make([]byte, 32))),
+	}
+}
+
+func gatewayDPoPThumbprint(key *ecdsa.PublicKey) string {
+	canonical := fmt.Sprintf(
+		`{"crv":"P-256","kty":"EC","x":"%s","y":"%s"}`,
+		gatewayDPoPBase64(key.X.FillBytes(make([]byte, 32))),
+		gatewayDPoPBase64(key.Y.FillBytes(make([]byte, 32))),
+	)
+	digest := sha256.Sum256([]byte(canonical))
+
+	return gatewayDPoPBase64(digest[:])
+}
+
+func gatewayDPoPATH(token string) string {
+	digest := sha256.Sum256([]byte(token))
+
+	return gatewayDPoPBase64(digest[:])
+}
+
+func validGatewayDPoPClaims(token, targetURL string) map[string]any {
+	return map[string]any{
+		"jti": "gateway-proof-jti-1",
+		"htm": http.MethodPost,
+		"htu": targetURL,
+		"iat": time.Now().Unix(),
+		"ath": gatewayDPoPATH(token),
+	}
+}
+
+func signGatewayDPoP(t *testing.T, key *ecdsa.PrivateKey, claims map[string]any) string {
+	t.Helper()
+
+	header, err := json.Marshal(map[string]any{
+		"typ": "dpop+jwt",
+		"alg": "ES256",
+		"jwk": gatewayDPoPJWK(&key.PublicKey),
+	})
+	if err != nil {
+		t.Fatalf("Marshal(header) error = %v, want nil", err)
+	}
+
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatalf("Marshal(claims) error = %v, want nil", err)
+	}
+
+	signingInput := gatewayDPoPBase64(header) + "." + gatewayDPoPBase64(payload)
+	digest := sha256.Sum256([]byte(signingInput))
+
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	if err != nil {
+		t.Fatalf("ecdsa.Sign() error = %v, want nil", err)
+	}
+
+	signature := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
+
+	return signingInput + "." + gatewayDPoPBase64(signature)
+}
+
+func issueConstrainedToken(t *testing.T, issuer, thumbprint string) string {
+	t.Helper()
+
+	request := externalTokenRequest(greetScope, externalTenantID)
+	request["cnf"] = map[string]any{"jkt": thumbprint}
+
+	return issueExternalToken(t, issuer, request)
+}
+
+func TestGatewayForwardsAConstrainedTokenWithAValidProof(t *testing.T) {
+	t.Parallel()
+
+	fixture, issuer := newIDPGateway(t)
+	key := gatewayDPoPKey()
+	token := issueConstrainedToken(t, issuer, gatewayDPoPThumbprint(&key.PublicKey))
+	proof := signGatewayDPoP(t, key, validGatewayDPoPClaims(token, fixture.gatewayURL+authenticatedProcedure))
+
+	res, err := greetWithProof(t, fixture, token, proof)
+	if err != nil {
+		t.Fatalf("Greet() error = %v, want nil", err)
+	}
+
+	if got, want := res.GetGreeting(), "Hello, tolo!"; got != want {
+		t.Errorf("greeting = %q, want %q", got, want)
+	}
+
+	authorization := <-fixture.headers
+	if !strings.HasPrefix(authorization, "Bearer ") || strings.Contains(authorization, token) {
+		t.Errorf("upstream Authorization = %q, want the internal JWT instead of the external token", authorization)
+	}
+
+	assertAudit(t, singleAuditRecord(t, fixture.audit), map[string]any{
+		"method":    authenticatedProcedure,
+		"result":    "ok",
+		"client_id": externalClientID,
+		"sub":       externalSubject,
+	})
+}
+
+func TestGatewayRejectsAConstrainedTokenWithAnInvalidProof(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		proof      func(token, targetURL string) string
+		wantReason string
+	}{
+		"a missing proof": {
+			proof:      func(_, _ string) string { return "" },
+			wantReason: authn.ReasonDPoPProofMissing,
+		},
+		"another request URL": {
+			proof: func(token, targetURL string) string {
+				claims := validGatewayDPoPClaims(token, targetURL)
+				claims["htu"] = "https://other.example.test/greet.v1.GreetService/Greet"
+
+				return signGatewayDPoP(t, gatewayDPoPKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"another access token hash": {
+			proof: func(token, targetURL string) string {
+				claims := validGatewayDPoPClaims(token, targetURL)
+				claims["ath"] = gatewayDPoPATH("another-token")
+
+				return signGatewayDPoP(t, gatewayDPoPKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"another method": {
+			proof: func(token, targetURL string) string {
+				claims := validGatewayDPoPClaims(token, targetURL)
+				claims["htm"] = http.MethodGet
+
+				return signGatewayDPoP(t, gatewayDPoPKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+		"an expired proof": {
+			proof: func(token, targetURL string) string {
+				claims := validGatewayDPoPClaims(token, targetURL)
+				claims["iat"] = time.Now().Add(-2 * time.Minute).Unix()
+
+				return signGatewayDPoP(t, gatewayDPoPKey(), claims)
+			},
+			wantReason: authn.ReasonDPoPProofInvalid,
+		},
+		"a proof from another key": {
+			proof: func(token, targetURL string) string {
+				other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				if err != nil {
+					t.Fatalf("GenerateKey() error = %v, want nil", err)
+				}
+
+				return signGatewayDPoP(t, other, validGatewayDPoPClaims(token, targetURL))
+			},
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture, issuer := newIDPGateway(t)
+			key := gatewayDPoPKey()
+			token := issueConstrainedToken(t, issuer, gatewayDPoPThumbprint(&key.PublicKey))
+			proof := test.proof(token, fixture.gatewayURL+authenticatedProcedure)
+
+			_, err := greetWithProof(t, fixture, token, proof)
+
+			got := gatewayError(t, err)
+			if got.Code() != connectrpc.CodeUnauthenticated {
+				t.Errorf("code = %v, want %v", got.Code(), connectrpc.CodeUnauthenticated)
+			}
+
+			if got.Message() != "unauthenticated" {
+				t.Errorf("message = %q, want %q", got.Message(), "unauthenticated")
+			}
+
+			if count := len(fixture.headers); count != 0 {
+				t.Errorf("upstream calls = %d, want 0", count)
+			}
+
+			assertAudit(t, singleAuditRecord(t, fixture.audit), map[string]any{
+				"method":         authenticatedProcedure,
+				"result":         "unauthenticated",
+				"failure_reason": test.wantReason,
+			})
+		})
+	}
+}
+
+func TestGatewayRejectsAReplayedDPoPProof(t *testing.T) {
+	t.Parallel()
+
+	fixture, issuer := newIDPGateway(t)
+	key := gatewayDPoPKey()
+	token := issueConstrainedToken(t, issuer, gatewayDPoPThumbprint(&key.PublicKey))
+	proof := signGatewayDPoP(t, key, validGatewayDPoPClaims(token, fixture.gatewayURL+authenticatedProcedure))
+
+	if _, err := greetWithProof(t, fixture, token, proof); err != nil {
+		t.Fatalf("the first Greet() error = %v, want nil", err)
+	}
+
+	_, err := greetWithProof(t, fixture, token, proof)
+
+	if got := gatewayError(t, err).Code(); got != connectrpc.CodeUnauthenticated {
+		t.Errorf("code = %v, want %v", got, connectrpc.CodeUnauthenticated)
+	}
+
+	if count := len(fixture.headers); count != 1 {
+		t.Errorf("upstream calls = %d, want 1", count)
+	}
+
+	records := auditRecords(t, fixture.audit)
+	if len(records) != 2 {
+		t.Fatalf("audit records = %d, want 2", len(records))
+	}
+
+	assertAudit(t, records[1], map[string]any{
+		"method":         authenticatedProcedure,
+		"result":         "unauthenticated",
+		"failure_reason": authn.ReasonDPoPProofReplay,
+	})
+}
+
+func TestGatewayVerifiesDPoPAgainstTheConfiguredPublicURL(t *testing.T) {
+	t.Parallel()
+
+	const publicURL = "https://api.gateway.example.test"
+
+	tests := map[string]struct {
+		targetURL  func(gatewayURL string) string
+		wantReason string
+	}{
+		"the configured public URL": {
+			targetURL:  func(_ string) string { return publicURL + authenticatedProcedure },
+			wantReason: "",
+		},
+		"the request host instead of the configured public URL": {
+			targetURL:  func(gatewayURL string) string { return gatewayURL + authenticatedProcedure },
+			wantReason: authn.ReasonDPoPProofMismatch,
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture, issuer := newIDPGatewayWithPublicURL(t, publicURL)
+			key := gatewayDPoPKey()
+			token := issueConstrainedToken(t, issuer, gatewayDPoPThumbprint(&key.PublicKey))
+			proof := signGatewayDPoP(t, key, validGatewayDPoPClaims(token, test.targetURL(fixture.gatewayURL)))
+
+			_, err := greetWithProof(t, fixture, token, proof)
+
+			if test.wantReason == "" {
+				if err != nil {
+					t.Fatalf("Greet() error = %v, want nil", err)
+				}
+
+				if count := len(fixture.headers); count != 1 {
+					t.Errorf("upstream calls = %d, want 1", count)
+				}
+
+				return
+			}
+
+			if got := gatewayError(t, err).Code(); got != connectrpc.CodeUnauthenticated {
+				t.Errorf("code = %v, want %v", got, connectrpc.CodeUnauthenticated)
+			}
+
+			if count := len(fixture.headers); count != 0 {
+				t.Errorf("upstream calls = %d, want 0", count)
+			}
+
+			assertAudit(t, singleAuditRecord(t, fixture.audit), map[string]any{
+				"failure_reason": test.wantReason,
+			})
+		})
+	}
 }

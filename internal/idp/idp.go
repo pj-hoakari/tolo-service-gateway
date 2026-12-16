@@ -236,6 +236,7 @@ func (p *Provider) Verify(ctx context.Context, token string) (authn.ExternalToke
 		EventID:           claims.EventID,
 		ExpiresAt:         claims.ExpiresAt,
 		SenderConstrained: claims.Confirmation != "",
+		Confirmation:      claims.Confirmation,
 	}, nil
 }
 

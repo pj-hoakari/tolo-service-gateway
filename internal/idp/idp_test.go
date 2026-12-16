@@ -379,6 +379,7 @@ func TestProviderVerifiesATokenOfTheSpecifiedShape(t *testing.T) {
 		EventID:           testEventID,
 		ExpiresAt:         verified.ExpiresAt,
 		SenderConstrained: false,
+		Confirmation:      "",
 	}
 
 	if verified != want {
@@ -406,6 +407,10 @@ func TestProviderReportsASenderConstrainedToken(t *testing.T) {
 
 	if !verified.SenderConstrained {
 		t.Error("SenderConstrained = false, want true for a token with cnf")
+	}
+
+	if got, want := verified.Confirmation, "jkt-thumbprint-1"; got != want {
+		t.Errorf("Confirmation = %q, want %q", got, want)
 	}
 }
 

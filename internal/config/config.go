@@ -27,6 +27,7 @@ const (
 	envIDPAlgorithms     = "IDP_ALGORITHMS"
 	envDestinationsFile  = "TOLO_GATEWAY_DESTINATIONS_FILE"
 	envTrustedProxyHops  = "TOLO_GATEWAY_TRUSTED_PROXY_HOPS"
+	envPublicURL         = "TOLO_GATEWAY_PUBLIC_URL"
 
 	envIDPIntrospection           = "IDP_INTROSPECTION"
 	envIDPIntrospectionClientID   = "IDP_INTROSPECTION_CLIENT_ID"
@@ -90,6 +91,7 @@ type Config struct {
 	IDPIntrospectionDisabled   bool
 	DestinationsFile           string
 	TrustedProxyHops           int
+	PublicURL                  string
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -130,6 +132,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	trustedProxyHops, err := parseTrustedProxyHops(getenv(envTrustedProxyHops))
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	publicURL, err := parsePublicURL(getenv(envPublicURL))
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -183,7 +190,41 @@ func Load(getenv func(string) string) (Config, error) {
 		IDPIntrospectionDisabled:   introspectionDisabled,
 		DestinationsFile:           destinationsFile,
 		TrustedProxyHops:           trustedProxyHops,
+		PublicURL:                  publicURL,
 	}, nil
+}
+
+func parsePublicURL(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+
+	if raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, "?#") {
+		return "", fmt.Errorf("%s must be an absolute HTTP URL without userinfo, query, fragment or path, got %q", envPublicURL, raw)
+	}
+
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("%s must be an absolute HTTP URL, got %q: %w", envPublicURL, raw, err)
+	}
+
+	usable := (parsed.Scheme == "http" || parsed.Scheme == "https") &&
+		parsed.Host != "" &&
+		parsed.Hostname() != "" &&
+		parsed.Opaque == "" &&
+		parsed.User == nil &&
+		parsed.RawQuery == "" &&
+		!parsed.ForceQuery &&
+		parsed.Fragment == "" &&
+		parsed.RawFragment == "" &&
+		(parsed.Path == "" || parsed.Path == "/") &&
+		parsed.RawPath == ""
+
+	if !usable {
+		return "", fmt.Errorf("%s must be an absolute HTTP URL without userinfo, query, fragment or path, got %q", envPublicURL, raw)
+	}
+
+	return strings.TrimSuffix(raw, "/"), nil
 }
 
 func parseListeners(getenv func(string) string, mode string) ([]Listener, error) {

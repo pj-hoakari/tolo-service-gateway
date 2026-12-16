@@ -20,6 +20,7 @@ import (
 	"github.com/pj-hoakari/tolo-service-gateway/internal/audit"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/catalog"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/config"
+	"github.com/pj-hoakari/tolo-service-gateway/internal/dpop"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/edgepolicy"
 	"github.com/pj-hoakari/tolo-service-gateway/internal/idp"
 	infraconnect "github.com/pj-hoakari/tolo-service-gateway/internal/infra/connect"
@@ -114,7 +115,7 @@ func run() error {
 	readiness := httpapi.NewReadiness()
 	readiness.Register(signingKeyReadinessCheck, signingKeyCheck(signingKeys))
 
-	authenticator := authn.NewAuthenticator(nil, nil)
+	authenticator := authn.NewAuthenticator(nil, nil, nil)
 	idpErr := make(chan error, 1)
 
 	if cfg.IDPIssuer == "" {
@@ -142,7 +143,12 @@ func run() error {
 			introspector = provider
 		}
 
-		authenticator = authn.NewAuthenticator(provider, introspector)
+		authenticator = authn.NewAuthenticator(provider, introspector, dpop.NewVerifier(dpop.Config{
+			Clock:          nil,
+			ClockSkew:      0,
+			ReplayTTL:      0,
+			ReplayCapacity: 0,
+		}))
 
 		readiness.Register(idpReadinessCheck, provider.Ready)
 
@@ -163,6 +169,7 @@ func run() error {
 		Reissuer:         reissuer,
 		TracerProvider:   otel.GetTracerProvider(),
 		TrustedProxyHops: cfg.TrustedProxyHops,
+		PublicURL:        cfg.PublicURL,
 	}
 
 	jwks := httpapi.NewJWKSHandler(internalIssuer)
@@ -326,6 +333,7 @@ func configLogAttrs(cfg config.Config) []any {
 		"published_kids", publishedKeyIDs,
 		"destinations_file", cfg.DestinationsFile,
 		"trusted_proxy_hops", cfg.TrustedProxyHops,
+		"public_url", cfg.PublicURL,
 	}
 
 	if cfg.IDPIssuer != "" {
