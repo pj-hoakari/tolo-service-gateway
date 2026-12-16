@@ -116,7 +116,7 @@ func translateError(ctx context.Context, err error) error {
 		return failed(ctx, reasonDeadlineExceeded, connecterr.DeadlineExceeded())
 	}
 
-	if !upstream.IsRemote() {
+	if !upstream.IsRemote() || errors.Unwrap(upstream) != nil {
 		slog.ErrorContext(ctx, "upstream is unreachable", "error", err)
 
 		return failed(ctx, reasonUpstreamUnreachable, connecterr.Unavailable())
