@@ -72,6 +72,11 @@ func Bindings() []registry.Binding {
 			Policies:    observationv1connect.ObservationSettingsServicePolicies,
 		},
 		{
+			Service:     observationv1connect.ManualInterventionServiceName,
+			Destination: observationDestination,
+			Policies:    observationv1connect.ManualInterventionServicePolicies,
+		},
+		{
 			Service:     observationv1connect.StatusQueryServiceName,
 			Destination: observationDestination,
 			Policies:    observationv1connect.StatusQueryServicePolicies,
