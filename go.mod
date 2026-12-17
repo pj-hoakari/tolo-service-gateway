@@ -11,7 +11,7 @@ tool (
 )
 
 require (
-	connectrpc.com/connect/v2 v2.1.0
+	connectrpc.com/connect/v2 v2.2.0
 	connectrpc.com/otelconnect v0.12.0
 	github.com/go-logr/logr v1.4.4
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -36,6 +36,7 @@ require (
 	connectrpc.com/connect v1.21.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
