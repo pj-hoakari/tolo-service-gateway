@@ -12,7 +12,7 @@ tool (
 
 require (
 	connectrpc.com/connect/v2 v2.2.0
-	connectrpc.com/otelconnect v0.12.0
+	connectrpc.com/otelconnect v0.12.1
 	github.com/go-logr/logr v1.4.4
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/pj-hoakari/internal-jwt-handling v0.5.1
