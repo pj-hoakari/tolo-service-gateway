@@ -25,6 +25,10 @@ func (f *toloTenantV1TenantServiceForwarder) ResolveTenantSubdomain(ctx context.
 	return forward.Unary(ctx, req, f.client.ResolveTenantSubdomain)
 }
 
+func (f *toloTenantV1TenantServiceForwarder) GetTenant(ctx context.Context, req *v1.GetTenantRequest) (*v1.GetTenantResponse, error) {
+	return forward.Unary(ctx, req, f.client.GetTenant)
+}
+
 func (f *toloTenantV1TenantServiceForwarder) ChangeTenantContract(ctx context.Context, req *v1.ChangeTenantContractRequest) (*v1.ChangeTenantContractResponse, error) {
 	return forward.Unary(ctx, req, f.client.ChangeTenantContract)
 }

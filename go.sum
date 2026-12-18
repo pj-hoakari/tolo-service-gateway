@@ -41,8 +41,8 @@ github.com/pj-hoakari/tolo-operation v0.5.0 h1:raODyR++DsN7NBcWJi8xkZySv7B6pWUBC
 github.com/pj-hoakari/tolo-operation v0.5.0/go.mod h1:WzCxhbvV1Li8fC3r8bTT1rZfEE4Yqc8/fAAiQTQQ8bg=
 github.com/pj-hoakari/tolo-realtime v0.2.4 h1:27nNE7mTKu3LkzBEwtamijh26HuekBlNMtLwQz/Zg9Q=
 github.com/pj-hoakari/tolo-realtime v0.2.4/go.mod h1:XYDPdixkt0mhLFFeEgX/YxVvirQCdrR2ds02/sPfZT8=
-github.com/pj-hoakari/tolo-tenant-management v0.11.0 h1:q689ftadSN/MIsgR5I/GffrMX54C4Ggbf98sNb5cqdE=
-github.com/pj-hoakari/tolo-tenant-management v0.11.0/go.mod h1:1zkOQcc5O599Zgo05Ts7wyVesb772KdHwJPh1ZWc5GM=
+github.com/pj-hoakari/tolo-tenant-management v0.12.0 h1:hz9HfEXgu93cx0xCEV8xBpdpzlLcH7vCc2mKCsc+KdU=
+github.com/pj-hoakari/tolo-tenant-management v0.12.0/go.mod h1:cJjZJ5BlBnMLj9wAOEdCK/DrzcW+smM7Pf98N41XVYk=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
