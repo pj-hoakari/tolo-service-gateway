@@ -1,5 +1,9 @@
 # tolo-service-gateway
 
+TOLO のサービスへの RPC を受け付け、宛先のサービスへ転送する Service Gateway  
+外部トークンを検証し、内部 JWT に差し替えてから転送する  
+仕様は [docs/service_gateway_spec.md](docs/service_gateway_spec.md) にある
+
 ## 開発
 
 ### セットアップ
