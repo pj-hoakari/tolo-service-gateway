@@ -53,6 +53,7 @@ const (
 	internalToken    = "internal-token-a"
 	staffToken       = "external-token-staff"
 	eventManageToken = "external-token-events-manage"
+	tenantReadToken  = "external-token-tenant-read"
 )
 
 const (
@@ -129,8 +130,9 @@ func externalToken(scope string) authn.ExternalToken {
 
 func newAuthenticator() *authn.Authenticator {
 	return authn.NewAuthenticator(fakeVerifier{tokens: map[string]authn.ExternalToken{
-		acceptedToken:  externalToken(greetScope),
-		scopelessToken: externalToken(""),
+		acceptedToken:   externalToken(greetScope),
+		scopelessToken:  externalToken(""),
+		tenantReadToken: externalToken("tenant.read"),
 		staffToken: {
 			Subject:           externalSubject,
 			ClientID:          externalClientID,

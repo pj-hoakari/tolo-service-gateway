@@ -4,6 +4,7 @@ import (
 	internaljwt "github.com/pj-hoakari/internal-jwt-handling"
 	"github.com/pj-hoakari/tolo-graph-authoring/gen/tolo/graph/v1/graphv1connect"
 	"github.com/pj-hoakari/tolo-guest/gen/tolo/guest/v1/guestv1connect"
+	"github.com/pj-hoakari/tolo-notification/gen/tolo/notification/v1/notificationv1connect"
 	"github.com/pj-hoakari/tolo-observation/gen/tolo/observation/v1/observationv1connect"
 	"github.com/pj-hoakari/tolo-operation/gen/tolo/operation/v1/operationv1connect"
 	"github.com/pj-hoakari/tolo-realtime/gen/tolo/realtime/v1/realtimev1connect"
@@ -23,10 +24,12 @@ const (
 	operationDestination        = "tolo-operation"
 	guestDestination            = "tolo-guest"
 	realtimeDestination         = "tolo-realtime"
+	notificationDestination     = "tolo-notification"
 
 	graphAuthoringCaller = graphAuthoringDestination
 	observationCaller    = observationDestination
 	guestCaller          = guestDestination
+	operationCaller      = operationDestination
 )
 
 func Bindings() []registry.Binding {
@@ -115,6 +118,16 @@ func Bindings() []registry.Binding {
 			Service:     realtimev1connect.RealtimeFetchServiceName,
 			Destination: realtimeDestination,
 			Policies:    realtimev1connect.RealtimeFetchServicePolicies,
+		},
+		{
+			Service:     notificationv1connect.NotificationServiceName,
+			Destination: notificationDestination,
+			Policies:    notificationv1connect.NotificationServicePolicies,
+		},
+		{
+			Service:     notificationv1connect.DeviceTokenServiceName,
+			Destination: notificationDestination,
+			Policies:    notificationv1connect.DeviceTokenServicePolicies,
 		},
 	}
 }
@@ -217,6 +230,13 @@ func Edges() []edgepolicy.Edge {
 			UserOriginTokenUses: nil,
 			MachineChain:        false,
 			NewMachineOrigin:    true,
+		},
+		{
+			Caller:              operationCaller,
+			Procedure:           notificationv1connect.NotificationServiceSendPushProcedure,
+			UserOriginTokenUses: []string{internaljwt.TokenUseService},
+			MachineChain:        true,
+			NewMachineOrigin:    false,
 		},
 	}
 }
