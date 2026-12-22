@@ -258,7 +258,8 @@ compose を使わずに起動する場合、開発用の署名鍵は `openssl ec
     "tolo-observation": { "url": "http://observation:8080" },
     "tolo-operation": { "url": "http://operation:8080" },
     "tolo-guest": { "url": "http://guest:8080" },
-    "tolo-realtime": { "url": "http://realtime:8080" }
+    "tolo-realtime": { "url": "http://realtime:8080" },
+    "tolo-notification": { "url": "http://notification:8080" }
   }
 }
 ```
@@ -279,8 +280,9 @@ compose では `config/compose/destinations.json` を `/etc/tolo/gateway/destina
 | Operation | `tolo-operation` | `tolo.operation.v1.StaffCommunicationService`、`tolo.operation.v1.OperationControlService`、`tolo.operation.v1.DeliveryCoordinationService`、`tolo.operation.v1.DigestService` |
 | Guest Service | `tolo-guest` | `tolo.guest.v1.GuestPageService`、`tolo.guest.v1.GuestSettingsService` |
 | Realtime | `tolo-realtime` | `tolo.realtime.v1.RealtimeFetchService` |
+| Notification | `tolo-notification` | `tolo.notification.v1.NotificationService`、`tolo.notification.v1.DeviceTokenService` |
 
-ただしこのリポジトリの compose には Tenant Management、Graph Authoring、Observation、Operation、Guest Service、Realtime のコンテナが無いため、これらの RPC は宛先へ到達できず `unavailable` になる  
+ただしこのリポジトリの compose には Tenant Management、Graph Authoring、Observation、Operation、Guest Service、Realtime、Notification のコンテナが無いため、これらの RPC は宛先へ到達できず `unavailable` になる  
 実物の後段サービスや実物の IdP とつないだ確認は、[tolo](https://github.com/pj-hoakari/tolo) リポジトリの compose で行う
 
 #### 配備についての注意
