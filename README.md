@@ -1,5 +1,9 @@
 # tolo-service-gateway
 
+TOLO のサービスへの RPC を受け付け、宛先のサービスへ転送する Service Gateway  
+外部トークンを検証し、内部 JWT に差し替えてから転送する  
+仕様は [docs/service_gateway_spec.md](docs/service_gateway_spec.md) にある
+
 ## 開発
 
 ### セットアップ
@@ -37,7 +41,10 @@ task up
 `server` と後段のサービスは後段ごとに分けたネットワークで 1 対 1 につながり、後段どうしや DB から `server` へは届かない  
 後段と DB のネットワークは `internal: true` で、ホストへの公開と外部への通信を持たない  
 この到達範囲は `scripts/dev/compose-reachability-check.sh` で確かめられ、e2e workflow でも実行する  
-転送の配線（匿名の `Ping`、h2c の gRPC での匿名の `Ping`、外部トークンの有無と scope による `Greet` の可否、後段が無い宛先の `unavailable`）は `scripts/dev/gateway-wiring-check.sh` で確かめる。`task e2e` はこの 2 つを順に実行する  
+転送の配線（匿名の `Ping`、h2c の gRPC での匿名の `Ping`、外部トークンの有無と scope による `Greet` の可否、後段が無い宛先の `unavailable`）は `scripts/dev/gateway-wiring-check.sh` で確かめる。`task e2e` はこの 2 つを順に実行する
+
+#### 公開用 listener の経路
+
 公開用の `server` が公開するのは `/healthz`（liveness）・`/readyz`（readiness）・公開 JWKS と、匿名で呼べる業務 RPC になる  
 `/healthz` はプロセスが応答できる限り 200 を返す  
 `/readyz` は登録された準備チェックがすべて成功したときだけ 200 を返し、1 つでも失敗すれば 503 を返す（失敗の内容は応答本文には出さず、サーバー側のログにだけ記録する）  
@@ -45,6 +52,8 @@ task up
 この経路は認証不要で、`Authorization`・`workload-authorization`・`X-Serverless-Authorization`・`DPoP` のどの認証ヘッダが付いていても内容は変わらず、identity も作らない  
 返すのは署名鍵と `INTERNAL_JWT_PUBLISHED_KEY_FILES` の公開鍵で、秘密鍵成分（`d`）は含まない  
 応答には `Cache-Control: public, max-age=300` と本文から導いた ETag が付き、同じ ETag を `If-None-Match` で送れば 304 を返す
+
+#### 公開用 listener が受理する要求
 
 `server` は起動時に RPC 登録表（公開 proto の認可ポリシーと宛先の束縛）を導出し、宛先設定と突き合わせ、登録済み service ごとに型付き委譲のハンドラーを立てる  
 転送するのは、資格情報を伴わない匿名 RPC と、外部トークンの検証を通った RPC になる  
@@ -56,16 +65,23 @@ task up
 認証必須の RPC とサービス専用の RPC も、資格情報なしでは `unauthenticated` を返す  
 登録表に無い RPC は `unimplemented` を返す  
 
+#### 内部用 listener が受理する要求
+
 内部用 listener はサービス間の呼び出しだけを受け、匿名 RPC と外部トークンによる RPC は実行しない  
 呼び出し元サービスは、`Authorization: Bearer <文脈内部JWT>` があればその `aud`、無ければ `tolo-caller-service` ヘッダで申告された論理サービスIDになる  
 両方がある要求・どちらも無い要求・値が空や重複の要求・`DPoP` が付いた要求は `unauthenticated` を返す（`X-Serverless-Authorization` は Cloud Run の IAM 用で、読まない）  
 文脈内部JWTは Gateway の署名鍵・期限・`aud` で検証し、無効なら `unauthenticated` を返す。申告ヘッダによる新規マシン起点へは読み替えない  
 呼び出し元と RPC の辺が `catalog.Edges()` に無い場合は `permission_denied`、新規マシン起点を許さない辺へ申告ヘッダだけで来た場合は `unauthenticated` を返す  
 通れば宛先宛ての `token_use=service` の内部 JWT を再発行して転送する（受信した `Authorization` と `tolo-caller-service` は後段へ渡さない）  
-Connect・gRPC・gRPC-Web のいずれかとして解釈できる POST には、その形式に合わせたエラーを返し、それ以外の要求（GET を含む）には 404 を返す  
+Connect・gRPC・gRPC-Web のいずれかとして解釈できる POST には、その形式に合わせたエラーを返し、それ以外の要求（GET を含む）には 404 を返す
+
+#### 後段への転送
+
 後段へは受信ヘッダを 1 つも渡さず、後段の応答ヘッダとトレーラーも外へ返さない  
 受信した deadline と cancel は後段へ伝え、残存時間は増やさない（deadline が無いときだけ 30 秒の既定値を使う）  
 後段へ到達できない場合は `unavailable` を返し、宛先のホスト名などの詳細は応答に出さずサーバー側のログにだけ記録する
+
+#### 監査ログ
 
 RPC 1 件につき監査ログを 1 行出力する（メッセージは `audit`、項目は `audit` グループにまとめる）  
 項目は `method`・`result`・`source_ip`・`http_status`・`trace_id`・`span_id` と、値があるときだけ出る `caller_service`・`origin`・`client_id`・`sub`・`token_use`・`txn`・`jti`・`src_jti`・`origin_sub`・`failure_reason` になる  
@@ -119,6 +135,8 @@ trace-id は OTLP のエクスポート設定が無くても採番され、後�
 n が 1 以上なら、すべての `X-Forwarded-For` の値を出現順に並べた列の右から n 番目を採り、要素が足りない場合や IP アドレスでない場合は接続元アドレスへ戻す  
 `Forwarded`・`X-Real-Ip` などほかの転送ヘッダは読まない
 
+#### testbackend での確認
+
 `testbackend` は `server` の JWKS を取得して内部 JWT を検証するテスト用の後段サービスで、`jwtgen` で作った JWKS を配る手順の代わりになる  
 `greet.v1.GreetService/Greet` は内部 JWT を要求するが、`greet.v1.GreetService/Ping` は匿名で呼べる  
 `Ping` は Gateway 経由で通り、`Greet` は外部トークンを付けたときだけ通る（後述「外部トークンの検証」）  
@@ -149,7 +167,6 @@ curl -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:8080/t
 `server` は起動時に Discovery（`/.well-known/openid-configuration` と `/.well-known/oauth-authorization-server`）をバックグラウンドで解決し、解決できるまで `/readyz` は 503 を返す（この間、匿名 RPC は通り、トークンつきの要求は `unavailable` になる）  
 IdP へ届かない・5xx が返るといった一時的な失敗は 5 秒ごとに再試行し続けるが、metadata が設定と食い違う場合や issuer が URL として使えない場合は設定の誤りとしてプロセスが終了する  
 受理する claim は Gateway の仕様（`docs/service_gateway_spec.md`）どおりで、IdP の現状に合わせた読み替えはしない  
-現時点の tolo-idp が発行するトークンは `tenant_id` の形式などが仕様に追随していないため拒否される  
 `cnf.jkt` を持つ外部トークンには `Authorization: Bearer <token>` に加えて `DPoP` ヘッダの proof を要求する  
 proof は JWS で、ヘッダの `typ` が `dpop+jwt`、`alg` が `ES256` または `RS256`、`jwk` が秘密鍵成分を持たない EC P-256 または RSA の公開鍵 JWK でなければならない  
 proof の JWK から RFC 7638 の SHA-256 thumbprint を計算して `cnf.jkt` と照合し、`jti`・`htm`（リクエストの HTTP メソッド）・`htu`（後述の公開 URL、クエリ・フラグメントなし）・`ath`（アクセストークンの SHA-256 の base64url）・`iat`（既定 ±30 秒）を検証する  
@@ -217,9 +234,11 @@ curl -X POST -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\"}" htt
 | `IDP_INTROSPECTION` | 任意 | `required` | 失効照会（introspection）の扱い。`required` は資格情報の 2 変数が揃っていなければ設定エラーにする。`disabled` は照会を行わないことを明示し、このとき資格情報を指定すると設定エラーになる。それ以外の値（`Required`・`true`・前後に空白がある値など）と、`IDP_ISSUER` 無しの指定は設定エラーになる |
 | `IDP_INTROSPECTION_CLIENT_ID` | `IDP_ISSUER` があるとき必須（`IDP_INTROSPECTION=disabled` を明示した場合を除く） | なし | 失効照会（introspection）を呼ぶための client ID。`IDP_INTROSPECTION_CLIENT_SECRET_FILE` と対で設定する |
 | `IDP_INTROSPECTION_CLIENT_SECRET_FILE` | `IDP_INTROSPECTION_CLIENT_ID` と同じ | なし | client secret を 1 行で収めたファイルのパス（末尾の改行は除く）。起動時に 1 回読み込み、読めない・空の場合は起動に失敗する。片方だけの指定と、`IDP_ISSUER` 無しの指定は設定エラーになる |
-| `TOLO_GATEWAY_DESTINATIONS_FILE` | 必須 | なし | 宛先設定ファイル（JSON）のパス。起動時に読み込み、読めない・形式が不正・RPC 登録表と噛み合わない場合は起動に失敗する |
+| `TOLO_GATEWAY_DESTINATIONS_FILE` | 必須 | なし | 宛先設定ファイル（JSON）のパス。起動時に読み込み、読めない・形式が不正・RPC 登録表と一致しない場合は起動に失敗する |
 | `TOLO_GATEWAY_TRUSTED_PROXY_HOPS` | 任意 | `0` | 信頼する前段プロキシの段数（0〜16 の整数）。監査ログの `source_ip` を `X-Forwarded-For` の右から何番目で採るかを決める。範囲外の値と整数でない値は設定エラーになる |
 | `TOLO_GATEWAY_PUBLIC_URL` | 任意 | なし | DPoP proof の `htu` を確定する実際の公開 URL（絶対 HTTP URL。userinfo・パス・クエリ・フラグメントは持てない。末尾の `/` は除く）。未設定時はリクエストの Host から組み立てるローカル・テスト用フォールバックになるため、本番と Compose では設定する |
+| `LOG_LEVEL` | 任意 | `info` | ログに出力する最小レベル。`debug`／`info`／`warn`（`warning` も同義）／`error`／`critical` を取り、未知の値なら起動に失敗する |
+| `GOOGLE_CLOUD_PROJECT` | 任意 | なし | 設定するとログの `logging.googleapis.com/trace` を `projects/<project>/traces/<trace_id>` 形式にし、Cloud Logging でトレースと相関させる。未設定なら素のトレース ID を出力する |
 
 必須の変数が欠けている場合は設定エラーとして起動に失敗する  
 廃止した `SERVER_ADDR`・`TOLO_WORKLOAD_AUTH_MODE`・`TOLO_GATEWAY_ROLE`・`TOLO_GATEWAY_WORKLOAD_PORT`・`IDP_LEGACY_EVENTS_WRITE_SCOPE` のどれかが設定されていても、設定エラーとして起動に失敗する  
@@ -250,7 +269,17 @@ compose を使わずに起動する場合、開発用の署名鍵は `openssl ec
 RPC 登録表が参照する宛先が設定に無い場合も、設定にあるが登録表から参照されない宛先がある場合もエラーになる  
 compose では `config/compose/destinations.json` を `/etc/tolo/gateway/destinations.json` へ読み込み専用でマウントしている
 
-登録表には `greet.v1.GreetService` に加えて Tenant Management の `tolo.tenant.v1.TenantService` と `tolo.relation.v1.RelationAdminService`（宛先 `tolo-tenant-management`）、Graph Authoring の `tolo.graph.v1.GraphAuthoringService` と `tolo.graph.v1.GraphSupplyService`（宛先 `tolo-graph-authoring`）、Observation の `tolo.observation.v1.MeasurementIngestService`・`tolo.observation.v1.EdgeDeviceService`・`tolo.observation.v1.ObservationSettingsService`・`tolo.observation.v1.ManualInterventionService`・`tolo.observation.v1.StatusQueryService`（宛先 `tolo-observation`）、Operation の `tolo.operation.v1.StaffCommunicationService`・`tolo.operation.v1.OperationControlService`・`tolo.operation.v1.DeliveryCoordinationService`・`tolo.operation.v1.DigestService`（宛先 `tolo-operation`）、Guest Service の `tolo.guest.v1.GuestPageService`・`tolo.guest.v1.GuestSettingsService`（宛先 `tolo-guest`）、Realtime の `tolo.realtime.v1.RealtimeFetchService`（宛先 `tolo-realtime`）が入っている  
+登録表には `greet.v1.GreetService` に加えて、次のサービスが入っている
+
+| 後段 | 宛先 | サービス |
+| --- | --- | --- |
+| Tenant Management | `tolo-tenant-management` | `tolo.tenant.v1.TenantService`、`tolo.relation.v1.RelationAdminService` |
+| Graph Authoring | `tolo-graph-authoring` | `tolo.graph.v1.GraphAuthoringService`、`tolo.graph.v1.GraphSupplyService` |
+| Observation | `tolo-observation` | `tolo.observation.v1.MeasurementIngestService`、`tolo.observation.v1.EdgeDeviceService`、`tolo.observation.v1.ObservationSettingsService`、`tolo.observation.v1.ManualInterventionService`、`tolo.observation.v1.StatusQueryService` |
+| Operation | `tolo-operation` | `tolo.operation.v1.StaffCommunicationService`、`tolo.operation.v1.OperationControlService`、`tolo.operation.v1.DeliveryCoordinationService`、`tolo.operation.v1.DigestService` |
+| Guest Service | `tolo-guest` | `tolo.guest.v1.GuestPageService`、`tolo.guest.v1.GuestSettingsService` |
+| Realtime | `tolo-realtime` | `tolo.realtime.v1.RealtimeFetchService` |
+
 ただしこのリポジトリの compose には Tenant Management、Graph Authoring、Observation、Operation、Guest Service、Realtime のコンテナが無いため、これらの RPC は宛先へ到達できず `unavailable` になる  
 実物の後段サービスや実物の IdP とつないだ確認は、[tolo](https://github.com/pj-hoakari/tolo) リポジトリの compose で行う
 
@@ -281,7 +310,7 @@ Jaeger UI は `http://localhost:16686`（停止は `task down`）
 ## proto アーティファクトの利用
 
 `.proto` は [ORAS](https://oras.land) で OCI アーティファクト化され、GitHub Container Registry に公開される  
-アーティファクト名: `ghcr.io/<owner>/<repo>/proto`
+アーティファクト名: `ghcr.io/pj-hoakari/tolo-service-gateway-proto`
 
 ### 取得（pull）
 
