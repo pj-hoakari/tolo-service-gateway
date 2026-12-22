@@ -23,6 +23,8 @@ import (
 	"github.com/pj-hoakari/tolo-graph-authoring/gen/tolo/graph/v1/graphv1connect"
 	guestv1 "github.com/pj-hoakari/tolo-guest/gen/tolo/guest/v1"
 	"github.com/pj-hoakari/tolo-guest/gen/tolo/guest/v1/guestv1connect"
+	notificationv1 "github.com/pj-hoakari/tolo-notification/gen/tolo/notification/v1"
+	"github.com/pj-hoakari/tolo-notification/gen/tolo/notification/v1/notificationv1connect"
 	observationv1 "github.com/pj-hoakari/tolo-observation/gen/tolo/observation/v1"
 	"github.com/pj-hoakari/tolo-observation/gen/tolo/observation/v1/observationv1connect"
 	operationv1 "github.com/pj-hoakari/tolo-operation/gen/tolo/operation/v1"
@@ -49,6 +51,7 @@ const (
 	observation      = "tolo-observation"
 	operation        = "tolo-operation"
 	guest            = "tolo-guest"
+	notification     = "tolo-notification"
 	tenantManagement = "tolo-tenant-management"
 	contextEventID   = "0f1e2d3c4b5a6978"
 	contextScope     = "events.manage"
@@ -206,6 +209,34 @@ func (s upstreamDeliveryCoordinationService) RequestProposalDelivery(
 	return &operationv1.RequestProposalDeliveryResponse{}, nil
 }
 
+type upstreamNotificationService struct {
+	notificationv1connect.UnimplementedNotificationServiceHandler
+	calls chan http.Header
+}
+
+func (s upstreamNotificationService) SendPush(
+	ctx context.Context,
+	_ *notificationv1.SendPushRequest,
+) (*notificationv1.SendPushResponse, error) {
+	s.calls <- requestHeaderOf(ctx)
+
+	return &notificationv1.SendPushResponse{}, nil
+}
+
+type upstreamDeviceTokenService struct {
+	notificationv1connect.UnimplementedDeviceTokenServiceHandler
+	calls chan http.Header
+}
+
+func (s upstreamDeviceTokenService) RegisterDeviceToken(
+	ctx context.Context,
+	_ *notificationv1.RegisterDeviceTokenRequest,
+) (*notificationv1.RegisterDeviceTokenResponse, error) {
+	s.calls <- requestHeaderOf(ctx)
+
+	return &notificationv1.RegisterDeviceTokenResponse{}, nil
+}
+
 type serviceFixture struct {
 	tenants            tenantv1connect.TenantServiceClient
 	graphs             graphv1connect.GraphSupplyServiceClient
@@ -216,6 +247,8 @@ type serviceFixture struct {
 	edgeDevices        observationv1connect.EdgeDeviceServiceClient
 	guestPages         guestv1connect.GuestPageServiceClient
 	guestSettings      guestv1connect.GuestSettingsServiceClient
+	notifications      notificationv1connect.NotificationServiceClient
+	deviceTokens       notificationv1connect.DeviceTokenServiceClient
 	issuer             *issuer.Issuer
 	backend            *verifier.ContextVerifier
 	upstream           chan http.Header
@@ -299,6 +332,14 @@ func newServiceGateway(t *testing.T, inbound config.Inbound) serviceFixture {
 		UnimplementedGuestSettingsServiceHandler: guestv1connect.UnimplementedGuestSettingsServiceHandler{},
 		calls:                                    calls,
 	})
+	notificationv1connect.RegisterNotificationServiceHandler(server, upstreamNotificationService{
+		UnimplementedNotificationServiceHandler: notificationv1connect.UnimplementedNotificationServiceHandler{},
+		calls:                                   calls,
+	})
+	notificationv1connect.RegisterDeviceTokenServiceHandler(server, upstreamDeviceTokenService{
+		UnimplementedDeviceTokenServiceHandler: notificationv1connect.UnimplementedDeviceTokenServiceHandler{},
+		calls:                                  calls,
+	})
 	connecthttp.Mount(mux, server)
 
 	upstream := httptest.NewServer(mux)
@@ -347,6 +388,8 @@ func newServiceGateway(t *testing.T, inbound config.Inbound) serviceFixture {
 		edgeDevices:        observationv1connect.NewEdgeDeviceServiceClient(client),
 		guestPages:         guestv1connect.NewGuestPageServiceClient(client),
 		guestSettings:      guestv1connect.NewGuestSettingsServiceClient(client),
+		notifications:      notificationv1connect.NewNotificationServiceClient(client),
+		deviceTokens:       notificationv1connect.NewDeviceTokenServiceClient(client),
 		issuer:             gatewayIssuer,
 		backend:            contexts,
 		upstream:           calls,
@@ -386,6 +429,21 @@ func (f serviceFixture) machineOriginFor(t *testing.T, audience string) issuer.I
 	})
 	if err != nil {
 		t.Fatalf("IssueMachineOriginService() error = %v, want nil", err)
+	}
+
+	return issued
+}
+
+func (f serviceFixture) userOriginServiceFor(t *testing.T, audience, caller string) issuer.Issued {
+	t.Helper()
+
+	issued, err := f.issuer.IssueUserOriginService(t.Context(), issuer.UserOriginServiceInput{
+		Audience:      audience,
+		CallerService: caller,
+		Context:       f.eventAccessFor(t, caller).Claims,
+	})
+	if err != nil {
+		t.Fatalf("IssueUserOriginService() error = %v, want nil", err)
 	}
 
 	return issued
@@ -518,6 +576,19 @@ func reportMeasurements(t *testing.T, f serviceFixture, header map[string]string
 	}
 
 	_, err := f.measurements.ReportMeasurements(ctx, &observationv1.ReportMeasurementsRequest{EventId: contextEventID})
+
+	return err //nolint:wrapcheck // the test asserts on the error the gateway returns
+}
+
+func sendPush(t *testing.T, f serviceFixture, header map[string]string) error {
+	t.Helper()
+
+	ctx, info := connectrpc.NewClientContext(t.Context())
+	for key, value := range header {
+		info.RequestHeader().Set(key, value)
+	}
+
+	_, err := f.notifications.SendPush(ctx, &notificationv1.SendPushRequest{EventId: contextEventID})
 
 	return err //nolint:wrapcheck // the test asserts on the error the gateway returns
 }
@@ -1003,6 +1074,115 @@ func TestInternalListenerReissuesOperationCalls(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestInternalListenerReissuesOperationPushes(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		context       func(f serviceFixture, t *testing.T) issuer.Issued
+		wantOrigin    string
+		wantOriginSub string
+		wantTenantID  string
+	}{
+		"a proposal delivery a user started": {
+			context: func(f serviceFixture, t *testing.T) issuer.Issued {
+				t.Helper()
+
+				return f.userOriginServiceFor(t, operation, observation)
+			},
+			wantOrigin:    "user",
+			wantOriginSub: externalSubject,
+			wantTenantID:  externalTenantID,
+		},
+		"a proposal delivery in a machine-origin chain": {
+			context: func(f serviceFixture, t *testing.T) issuer.Issued {
+				t.Helper()
+
+				return f.machineOriginFor(t, operation)
+			},
+			wantOrigin:    "machine_chain",
+			wantOriginSub: "",
+			wantTenantID:  "",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newServiceGateway(t, config.InboundInternal)
+			presented := test.context(f, t)
+
+			if err := sendPush(t, f, bearerHeader(presented.Token)); err != nil {
+				t.Fatalf("SendPush() error = %v, want nil", err)
+			}
+
+			_, claims := f.forwarded(t, notification)
+
+			if claims.Subject != operation || claims.TokenUse != internaljwt.TokenUseService || claims.Txn != presented.Claims.Txn {
+				t.Errorf("forwarded sub=%q token_use=%q txn=%q, want %q %q %q",
+					claims.Subject, claims.TokenUse, claims.Txn, operation, internaljwt.TokenUseService, presented.Claims.Txn)
+			}
+
+			if claims.OriginSub != test.wantOriginSub || claims.TenantPublicID != test.wantTenantID {
+				t.Errorf("forwarded origin_sub=%q tenant_id=%q, want %q %q",
+					claims.OriginSub, claims.TenantPublicID, test.wantOriginSub, test.wantTenantID)
+			}
+
+			assertAudit(t, singleAuditRecord(t, f.audit), map[string]any{
+				"method":         notificationv1connect.NotificationServiceSendPushProcedure,
+				"result":         "ok",
+				"caller_service": operation,
+				"origin":         test.wantOrigin,
+			})
+		})
+	}
+}
+
+func TestPublicListenerKeepsSendPushInternal(t *testing.T) {
+	t.Parallel()
+
+	f := newServiceGateway(t, config.InboundPublic)
+
+	err := sendPush(t, f, bearerHeader(tenantReadToken))
+
+	if got := gatewayError(t, err).Code(); got != connectrpc.CodePermissionDenied {
+		t.Errorf("code = %v, want %v", got, connectrpc.CodePermissionDenied)
+	}
+
+	f.assertNotForwarded(t)
+
+	assertAudit(t, singleAuditRecord(t, f.audit), map[string]any{
+		"method":         notificationv1connect.NotificationServiceSendPushProcedure,
+		"result":         connectrpc.CodePermissionDenied.String(),
+		"failure_reason": "internal_only",
+	})
+}
+
+func TestPublicListenerExchangesATenantTokenForDeviceTokens(t *testing.T) {
+	t.Parallel()
+
+	f := newServiceGateway(t, config.InboundPublic)
+
+	ctx, info := connectrpc.NewClientContext(t.Context())
+	info.RequestHeader().Set("Authorization", "Bearer "+tenantReadToken)
+
+	if _, err := f.deviceTokens.RegisterDeviceToken(ctx, &notificationv1.RegisterDeviceTokenRequest{DeviceId: "phone"}); err != nil {
+		t.Fatalf("RegisterDeviceToken() error = %v, want nil", err)
+	}
+
+	_, claims := f.forwarded(t, notification)
+
+	if claims.TokenUse != internaljwt.TokenUseTenantAccess || claims.Subject != externalSubject || claims.TenantPublicID != externalTenantID {
+		t.Errorf("forwarded token_use=%q sub=%q tenant_id=%q, want %q %q %q",
+			claims.TokenUse, claims.Subject, claims.TenantPublicID, internaljwt.TokenUseTenantAccess, externalSubject, externalTenantID)
+	}
+
+	assertAudit(t, singleAuditRecord(t, f.audit), map[string]any{
+		"method": notificationv1connect.DeviceTokenServiceRegisterDeviceTokenProcedure,
+		"result": "ok",
+	})
 }
 
 func TestInternalListenerReissuesGuestMachineOriginCalls(t *testing.T) {

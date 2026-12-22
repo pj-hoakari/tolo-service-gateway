@@ -6,6 +6,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 	graphv1connect "github.com/pj-hoakari/tolo-graph-authoring/gen/tolo/graph/v1/graphv1connect"
 	guestv1connect "github.com/pj-hoakari/tolo-guest/gen/tolo/guest/v1/guestv1connect"
+	notificationv1connect "github.com/pj-hoakari/tolo-notification/gen/tolo/notification/v1/notificationv1connect"
 	observationv1connect "github.com/pj-hoakari/tolo-observation/gen/tolo/observation/v1/observationv1connect"
 	operationv1connect "github.com/pj-hoakari/tolo-operation/gen/tolo/operation/v1/operationv1connect"
 	realtimev1connect "github.com/pj-hoakari/tolo-realtime/gen/tolo/realtime/v1/realtimev1connect"
@@ -59,6 +60,24 @@ func Mounts() []forward.Mount {
 				guestv1connect.RegisterGuestSettingsServiceHandler(
 					server,
 					&toloGuestV1GuestSettingsServiceForwarder{client: guestv1connect.NewGuestSettingsServiceClient(client)},
+				)
+			},
+		},
+		{
+			Service: notificationv1connect.DeviceTokenServiceName,
+			Register: func(server *connect.Server, client *connect.Client) {
+				notificationv1connect.RegisterDeviceTokenServiceHandler(
+					server,
+					&toloNotificationV1DeviceTokenServiceForwarder{client: notificationv1connect.NewDeviceTokenServiceClient(client)},
+				)
+			},
+		},
+		{
+			Service: notificationv1connect.NotificationServiceName,
+			Register: func(server *connect.Server, client *connect.Client) {
+				notificationv1connect.RegisterNotificationServiceHandler(
+					server,
+					&toloNotificationV1NotificationServiceForwarder{client: notificationv1connect.NewNotificationServiceClient(client)},
 				)
 			},
 		},

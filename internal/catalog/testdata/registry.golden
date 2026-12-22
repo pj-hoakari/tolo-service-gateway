@@ -23,6 +23,9 @@
 /tolo.guest.v1.GuestSettingsService/GetGuestSettings	destination=tolo-guest	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.guest.v1.GuestSettingsService/ListIssuedUrls	destination=tolo-guest	anonymous=false	external=event_access	service=false	scopes=events.read	introspection=false
 /tolo.guest.v1.GuestSettingsService/UpdateGuestSettings	destination=tolo-guest	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
+/tolo.notification.v1.DeviceTokenService/RegisterDeviceToken	destination=tolo-notification	anonymous=false	external=tenant_access	service=false	scopes=tenant.read	introspection=false
+/tolo.notification.v1.DeviceTokenService/UnregisterDeviceToken	destination=tolo-notification	anonymous=false	external=tenant_access	service=false	scopes=tenant.read	introspection=false
+/tolo.notification.v1.NotificationService/SendPush	destination=tolo-notification	anonymous=false	external=-	service=true	scopes=-	introspection=false
 /tolo.observation.v1.EdgeDeviceService/AddObservationPoint	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.report	introspection=false
 /tolo.observation.v1.EdgeDeviceService/Heartbeat	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.report	introspection=false
 /tolo.observation.v1.EdgeDeviceService/ListEdgeDeviceObservationPoints	destination=tolo-observation	anonymous=false	external=event_access	service=false	scopes=events.report	introspection=false
