@@ -8,6 +8,7 @@
 /tolo.graph.v1.GraphAuthoringService/RemoveQrLocation	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/SaveGraph	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/SaveGuideMapLayout	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
+/tolo.graph.v1.GraphAuthoringService/UnmapObservationPoint	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphAuthoringService/UpdateQrLocation	destination=tolo-graph-authoring	anonymous=false	external=event_access	service=false	scopes=events.manage	introspection=false
 /tolo.graph.v1.GraphSupplyService/GetCurrentRevision	destination=tolo-graph-authoring	anonymous=false	external=-	service=true	scopes=-	introspection=false
 /tolo.graph.v1.GraphSupplyService/GetDisplayNames	destination=tolo-graph-authoring	anonymous=false	external=-	service=true	scopes=-	introspection=false

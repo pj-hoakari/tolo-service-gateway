@@ -22,6 +22,10 @@ func (f *toloGraphV1GraphAuthoringServiceForwarder) MapObservationPoint(ctx cont
 	return forward.Unary(ctx, req, f.client.MapObservationPoint)
 }
 
+func (f *toloGraphV1GraphAuthoringServiceForwarder) UnmapObservationPoint(ctx context.Context, req *v1.UnmapObservationPointRequest) (*v1.UnmapObservationPointResponse, error) {
+	return forward.Unary(ctx, req, f.client.UnmapObservationPoint)
+}
+
 func (f *toloGraphV1GraphAuthoringServiceForwarder) AddQrLocation(ctx context.Context, req *v1.AddQrLocationRequest) (*v1.AddQrLocationResponse, error) {
 	return forward.Unary(ctx, req, f.client.AddQrLocation)
 }
