@@ -29,8 +29,8 @@ github.com/pj-hoakari/internal-jwt-handling v0.5.1 h1:6KBl0MiuJQ1vEOeh6/4Pexox/+
 github.com/pj-hoakari/internal-jwt-handling v0.5.1/go.mod h1:qYtrryg/4zdkL03FJ+fcEl2NPVFAgugFFJD9iS81Ukk=
 github.com/pj-hoakari/protoc-gen-authz-go v0.4.2 h1:zDiclnevCXbAHQQyIZVuzsJCZef1RAP5ixa96mHKtRg=
 github.com/pj-hoakari/protoc-gen-authz-go v0.4.2/go.mod h1:Ab1l1VFS27Qx4eiXz1Nn868By7iv6IPtnwuXcmZ3DZU=
-github.com/pj-hoakari/tolo-graph-authoring v0.7.0 h1:4E5DSWKBS3mYKNcGPCwJnI809yxZ/b0HS1F0SD4hRzs=
-github.com/pj-hoakari/tolo-graph-authoring v0.7.0/go.mod h1:6/SctJbevqjh5sv7OxR2YDeo/fmbbb2e4Q6XW/4NCmE=
+github.com/pj-hoakari/tolo-graph-authoring v0.10.0 h1:TabpHEcWkSoXFGInKXVpmbocsoWdPO6fYqiNoRJjzcQ=
+github.com/pj-hoakari/tolo-graph-authoring v0.10.0/go.mod h1:WVn8LjCo9vlCtWay8bW34Fj35mVnlpjcHSG4vN9Qn6Y=
 github.com/pj-hoakari/tolo-guest v0.3.0 h1:GioxhkITorV7AYXa+8SPpjq+GMGslX0BPXKEkGDW2Rs=
 github.com/pj-hoakari/tolo-guest v0.3.0/go.mod h1:Aydki215VnN2t63akCnjvjeAZnxPpcCX3kfLhuPHj08=
 github.com/pj-hoakari/tolo-kernel-proto v0.5.0 h1:v362TYMmZgx1tx7iqxUhLsFs5GZn+/doNSEchJ7DAYY=
@@ -43,8 +43,8 @@ github.com/pj-hoakari/tolo-operation v0.5.0 h1:raODyR++DsN7NBcWJi8xkZySv7B6pWUBC
 github.com/pj-hoakari/tolo-operation v0.5.0/go.mod h1:WzCxhbvV1Li8fC3r8bTT1rZfEE4Yqc8/fAAiQTQQ8bg=
 github.com/pj-hoakari/tolo-realtime v0.2.4 h1:27nNE7mTKu3LkzBEwtamijh26HuekBlNMtLwQz/Zg9Q=
 github.com/pj-hoakari/tolo-realtime v0.2.4/go.mod h1:XYDPdixkt0mhLFFeEgX/YxVvirQCdrR2ds02/sPfZT8=
-github.com/pj-hoakari/tolo-tenant-management v0.12.0 h1:hz9HfEXgu93cx0xCEV8xBpdpzlLcH7vCc2mKCsc+KdU=
-github.com/pj-hoakari/tolo-tenant-management v0.12.0/go.mod h1:cJjZJ5BlBnMLj9wAOEdCK/DrzcW+smM7Pf98N41XVYk=
+github.com/pj-hoakari/tolo-tenant-management v0.12.1 h1:h4IXxef8m6NVNmg7y2G2C0I+NFh9AgKDPVcD9wYJQfY=
+github.com/pj-hoakari/tolo-tenant-management v0.12.1/go.mod h1:tO8cc9CTR7mBksiP9n2/+WlfasGD1wKoW4rqFQ6+rwU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
