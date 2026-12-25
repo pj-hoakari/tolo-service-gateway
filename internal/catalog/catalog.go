@@ -191,6 +191,13 @@ func Edges() []edgepolicy.Edge {
 		},
 		{
 			Caller:              guestCaller,
+			Procedure:           tenantv1connect.TenantServiceGetEventProcedure,
+			UserOriginTokenUses: nil,
+			MachineChain:        false,
+			NewMachineOrigin:    true,
+		},
+		{
+			Caller:              guestCaller,
 			Procedure:           operationv1connect.StaffCommunicationServiceListStaffMessagesProcedure,
 			UserOriginTokenUses: nil,
 			MachineChain:        false,
