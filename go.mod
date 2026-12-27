@@ -15,7 +15,7 @@ require (
 	connectrpc.com/otelconnect v0.12.1
 	github.com/go-logr/logr v1.4.4
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/pj-hoakari/internal-jwt-handling v0.5.1
+	github.com/pj-hoakari/internal-jwt-handling v0.6.1
 	github.com/pj-hoakari/protoc-gen-authz-go v0.4.2
 	github.com/pj-hoakari/tolo-graph-authoring v0.10.0
 	github.com/pj-hoakari/tolo-guest v0.4.0
