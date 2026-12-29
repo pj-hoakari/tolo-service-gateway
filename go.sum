@@ -41,8 +41,8 @@ github.com/pj-hoakari/tolo-observation v0.18.0 h1:f1K5yUn9Lm57AXt1kKs51fxB9mmOSE
 github.com/pj-hoakari/tolo-observation v0.18.0/go.mod h1:HMKW5Xt8o7HQDuPBCl8tKwZICm7+2kzUr9N0OshyrtM=
 github.com/pj-hoakari/tolo-operation v0.5.0 h1:raODyR++DsN7NBcWJi8xkZySv7B6pWUBCmbTrinOGJE=
 github.com/pj-hoakari/tolo-operation v0.5.0/go.mod h1:WzCxhbvV1Li8fC3r8bTT1rZfEE4Yqc8/fAAiQTQQ8bg=
-github.com/pj-hoakari/tolo-realtime v0.2.4 h1:27nNE7mTKu3LkzBEwtamijh26HuekBlNMtLwQz/Zg9Q=
-github.com/pj-hoakari/tolo-realtime v0.2.4/go.mod h1:XYDPdixkt0mhLFFeEgX/YxVvirQCdrR2ds02/sPfZT8=
+github.com/pj-hoakari/tolo-realtime v0.2.6 h1:5C9hL3CEy3XHWoIkmHH5ncuKlfk8cnHpa7Kjcz/aPFk=
+github.com/pj-hoakari/tolo-realtime v0.2.6/go.mod h1:ogyDEQpur1c7gXCvSnUMHrSBZTXkPNvjxgEdTNVOqxA=
 github.com/pj-hoakari/tolo-tenant-management v0.13.0 h1:mekx0HwCdwCE1ZVbgvGzj+3zhdm9buE00kfcbDI16XI=
 github.com/pj-hoakari/tolo-tenant-management v0.13.0/go.mod h1:pQBxN7vhBNQyf8ZRxECldleCiwSNRafLnyfYhU6Ps5A=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
