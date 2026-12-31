@@ -21,7 +21,7 @@ require (
 	github.com/pj-hoakari/tolo-guest v0.4.0
 	github.com/pj-hoakari/tolo-kernel-proto v0.5.0
 	github.com/pj-hoakari/tolo-notification v0.1.0
-	github.com/pj-hoakari/tolo-observation v0.18.0
+	github.com/pj-hoakari/tolo-observation v0.22.0
 	github.com/pj-hoakari/tolo-operation v0.5.0
 	github.com/pj-hoakari/tolo-realtime v0.2.4
 	github.com/pj-hoakari/tolo-tenant-management v0.13.0
